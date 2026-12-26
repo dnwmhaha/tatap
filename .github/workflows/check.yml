@@ -18,6 +18,34 @@ jobs:
       - run: npx expo export --platform all
         env:
           EXPO_NO_TELEMETRY: 1
+  # An app file to install on an Android phone for testing. It is signed with the
+  # public debug key, so it cannot go on Google Play.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+        working-directory: android
+        env:
+          NODE_ENV: production
+          EXPO_NO_TELEMETRY: 1
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tatap-android
+          retention-days: 14
+          path: android/app/build/outputs/apk/release/*.apk
   desktop:
     strategy:
       fail-fast: false
