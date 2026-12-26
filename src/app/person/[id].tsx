@@ -1,0 +1,204 @@
+import { randomUUID } from 'expo-crypto';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { parseEmail, parsePhone } from '@/core/address';
+import { nextColor, personColorNames, personColors } from '@/core/colors';
+import { removePerson, savePerson } from '@/core/data';
+import { MAX_NAME_LENGTH, type Person, type Route } from '@/core/model';
+import { updateData, useData } from '@/state/data';
+import { dispatchPad } from '@/state/pad';
+import { confirm } from '@/ui/confirm';
+import { Button, Choice, Field, Page, Problem, Section, Txt, Wrap } from '@/ui/kit';
+import { useTheme } from '@/ui/theme';
+
+const typedChannels = [
+  { channel: 'sms', label: 'SMS' },
+  { channel: 'whatsapp', label: 'WhatsApp' },
+  { channel: 'email', label: 'Email' },
+] as const;
+type TypedChannel = (typeof typedChannels)[number]['channel'];
+
+export default function PersonScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const data = useData();
+  const person = data.people.find((candidate) => candidate.id === id);
+
+  if (!person && id !== 'new') {
+    return (
+      <Page>
+        <Txt>This person is no longer on your pad.</Txt>
+        <Button label="Back to people" onPress={() => router.dismissTo('/')} />
+      </Page>
+    );
+  }
+  return <PersonForm key={id} person={person} />;
+}
+
+function parseRoute(channel: TypedChannel, address: string): Route | string {
+  if (channel === 'email') {
+    const email = parseEmail(address);
+    return email ? { channel, email } : 'Enter an email address like name@example.com.';
+  }
+  const phone = parsePhone(address);
+  return phone ? { channel, phone } : 'Enter the number with its country code, like +1 555 010 0199.';
+}
+
+function addressOf(route: Route): string {
+  switch (route.channel) {
+    case 'tatap':
+      return '';
+    case 'email':
+      return route.email;
+    default:
+      return route.phone;
+  }
+}
+
+function PersonForm({ person }: { person: Person | undefined }) {
+  const theme = useTheme();
+  const { people, packs } = useData();
+  const friendRoute = person?.route.channel === 'tatap' ? person.route : null;
+
+  const [name, setName] = useState(person?.name ?? '');
+  const [color, setColor] = useState(person?.color ?? nextColor(people.map((other) => other.color)));
+  const [channel, setChannel] = useState<TypedChannel>(
+    person && person.route.channel !== 'tatap' ? person.route.channel : 'sms',
+  );
+  const [address, setAddress] = useState(person ? addressOf(person.route) : '');
+  const [packIds, setPackIds] = useState(person?.packIds ?? packs.slice(0, 1).map((pack) => pack.id));
+  const [problem, setProblem] = useState<string | null>(null);
+
+  /** Editing a field clears the last complaint about it. */
+  const edit = (set: (value: string) => void) => (value: string) => {
+    setProblem(null);
+    set(value);
+  };
+
+  function save() {
+    if (!name.trim()) return setProblem('Enter a name.');
+    const route = friendRoute ?? parseRoute(channel, address);
+    if (typeof route === 'string') return setProblem(route);
+    updateData((data) =>
+      savePerson(data, { id: person?.id ?? randomUUID(), name: name.trim(), color, route, packIds }),
+    );
+    router.back();
+  }
+
+  function remove({ id, name: savedName }: Person) {
+    confirm(`Remove ${savedName}?`, 'This removes them from your pad on this device.', 'Remove', () => {
+      dispatchPad({ type: 'back' });
+      updateData((data) => removePerson(data, id));
+      router.dismissTo('/');
+    });
+  }
+
+  return (
+    <Page>
+      <Stack.Screen options={{ title: person ? `Edit ${person.name}` : 'Add person' }} />
+      <Section title="Who">
+        <Field label="Name" value={name} onChangeText={edit(setName)} maxLength={MAX_NAME_LENGTH} autoCapitalize="words" />
+        <View accessibilityRole="radiogroup" accessibilityLabel="Colour" style={styles.colors}>
+          {personColorNames.map((option) => (
+            <Pressable
+              key={option}
+              accessibilityRole="radio"
+              accessibilityLabel={option}
+              accessibilityState={{ checked: option === color }}
+              aria-checked={option === color}
+              onPress={() => setColor(option)}
+              style={[
+                styles.color,
+                { backgroundColor: personColors[option], borderColor: option === color ? theme.text : 'transparent' },
+              ]}
+            />
+          ))}
+        </View>
+      </Section>
+
+      <Section title="How to reach them">
+        {friendRoute ? (
+          <Txt>In taTap, as @{friendRoute.handle}. The second tap sends straight away.</Txt>
+        ) : (
+          <>
+            <Wrap>
+              {typedChannels.map((option) => (
+                <Choice
+                  key={option.channel}
+                  role="radio"
+                  label={option.label}
+                  selected={channel === option.channel}
+                  onPress={() => {
+                    // A phone number carries over between SMS and WhatsApp, but not to email.
+                    if ((channel === 'email') !== (option.channel === 'email')) setAddress('');
+                    setChannel(option.channel);
+                  }}
+                />
+              ))}
+            </Wrap>
+            {channel === 'email' ? (
+              <Field
+                key="email"
+                label="Email address"
+                value={address}
+                onChangeText={edit(setAddress)}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+              />
+            ) : (
+              <Field
+                key="phone"
+                label="Phone number"
+                hint="Start with + and the country code."
+                value={address}
+                onChangeText={edit(setAddress)}
+                keyboardType="phone-pad"
+                autoComplete="off"
+              />
+            )}
+            <Txt variant="muted">
+              The second tap opens that app with your message filled in. You press send there.
+            </Txt>
+            {person ? null : (
+              <>
+                <Txt variant="muted">If they use taTap too, the second tap can send straight away.</Txt>
+                <Button label="Add a taTap friend instead" onPress={() => router.replace('/friends')} />
+              </>
+            )}
+          </>
+        )}
+      </Section>
+
+      <Section title="Message packs">
+        <Wrap>
+          {packs.map((pack) => (
+            <Choice
+              key={pack.id}
+              role="checkbox"
+              label={pack.name}
+              selected={packIds.includes(pack.id)}
+              onPress={() =>
+                setPackIds((ids) =>
+                  ids.includes(pack.id) ? ids.filter((packId) => packId !== pack.id) : [...ids, pack.id],
+                )
+              }
+            />
+          ))}
+        </Wrap>
+        <Txt variant="muted">Packs appear in the order you choose them.</Txt>
+      </Section>
+
+      <Problem>{problem}</Problem>
+      <Button kind="primary" label="Save" onPress={save} />
+      {person ? <Button kind="danger" label="Remove person" onPress={() => remove(person)} /> : null}
+    </Page>
+  );
+}
+
+const styles = StyleSheet.create({
+  colors: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  color: { flexBasis: '20%', flexGrow: 1, height: 44, borderRadius: 12, borderWidth: 3 },
+});

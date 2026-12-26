@@ -1,0 +1,39 @@
+import { randomUUID } from 'expo-crypto';
+import { Linking, Platform } from 'react-native';
+import { create } from 'zustand';
+
+import { sendTap } from '@/backend/api';
+import { messageLine, type Message, type Person } from '@/core/model';
+import { initialPad, padReducer, type Pad, type PadEvent } from '@/core/pad';
+import { send } from '@/core/send';
+
+export const usePad = create<Pad>(() => initialPad);
+
+export function dispatchPad(event: PadEvent): void {
+  usePad.setState((pad) => padReducer(pad, event), true);
+}
+
+export function pickPerson(personId: string): void {
+  dispatchPad({ type: 'pick-person', personId, now: performance.now() });
+}
+
+/** The second tap. Does nothing if the pad ignores it (still guarded, or already sending). */
+export async function pickMessage(person: Person, message: Message): Promise<void> {
+  const before = usePad.getState();
+  dispatchPad({
+    type: 'pick-message',
+    messageId: message.id,
+    content: messageLine(message),
+    newClientId: randomUUID(),
+    now: performance.now(),
+  });
+  const pad = usePad.getState();
+  if (pad === before || pad.step !== 'sending') return;
+
+  const result = await send(person, message, pad.attempt.clientId, {
+    platform: Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'web',
+    openUrl: (url) => Linking.openURL(url),
+    sendTap,
+  });
+  dispatchPad({ type: 'finished', clientId: pad.attempt.clientId, result });
+}
