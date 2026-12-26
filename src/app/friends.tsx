@@ -6,18 +6,22 @@ import { Platform } from 'react-native';
 import * as api from '@/backend/api';
 import { pushSupported } from '@/backend/push';
 import type { Friend, Profile } from '@/backend/rows';
+import { useSessionProblem } from '@/backend/session-storage';
 import { parseEmail, parseHandle } from '@/core/address';
 import { nextColor } from '@/core/colors';
 import { savePerson } from '@/core/data';
 import { MAX_NAME_LENGTH } from '@/core/model';
-import { refreshAccount, signOut, turnOnPush, useAccount } from '@/state/account';
+import { deleteAccount, refreshAccount, signOut, turnOnPush, useAccount } from '@/state/account';
 import { updateData, useData } from '@/state/data';
+import { chooseForOtherAccount, useSync } from '@/state/sync';
 import { confirm } from '@/ui/confirm';
 import { Button, Card, Field, Offline, Page, Problem, Section, Txt, Wrap } from '@/ui/kit';
 import { useTask } from '@/ui/use-task';
 
 export default function FriendsScreen() {
   const { phase, profile, loaded, problem } = useAccount();
+  // A choice the user has to make goes to the top.
+  const mustChoose = useSync((state) => state.mustChoose);
   useFocusEffect(useCallback(() => void refreshAccount(), []));
 
   return (
@@ -34,7 +38,10 @@ export default function FriendsScreen() {
       ) : phase === 'offline' ? (
         <Offline />
       ) : phase === 'signed-out' ? (
-        <SignIn />
+        <>
+          <KeychainProblem />
+          <SignIn />
+        </>
       ) : !loaded ? (
         <>
           {problem ? <Problem>{problem}</Problem> : <Txt variant="muted">Loading…</Txt>}
@@ -44,9 +51,11 @@ export default function FriendsScreen() {
       ) : (
         <>
           <Problem>{problem}</Problem>
+          {mustChoose ? <SyncStatus /> : null}
           {profile ? <FriendList /> : null}
           <ProfileForm key={profile?.handle ?? 'new'} profile={profile} />
           {profile ? <Notifications /> : null}
+          {mustChoose ? null : <SyncStatus />}
           <AccountActions />
         </>
       )}
@@ -70,8 +79,12 @@ function SignIn() {
 
   if (!sentTo) {
     return (
-      <Section title="Send in one go to other taTap users">
-        <Txt>Sign in with your email. We send you a code, so there is no password.</Txt>
+      <Section title="Tap friends, and sync your devices">
+        <Txt>
+          Sign in to send straight to other taTap users, and to keep your people and messages the same on your phone and
+          computer. Their names, numbers and email addresses are then stored on taTap’s server.
+        </Txt>
+        <Txt>We email you a code, so there is no password.</Txt>
         <Field
           label="Email address"
           value={email}
@@ -327,6 +340,50 @@ function Notifications() {
   );
 }
 
+function KeychainProblem() {
+  const problem = useSessionProblem();
+  if (!problem) return null;
+  return (
+    <>
+      <Problem>{problem}</Problem>
+      <Button label="Try the keychain again" onPress={() => window.location.reload()} />
+    </>
+  );
+}
+
+function SyncStatus() {
+  const { problem, mustChoose } = useSync();
+  const sessionProblem = useSessionProblem();
+  return (
+    <Section title="Sync">
+      <Txt>Your people and message packs stay the same on every phone and computer you sign in to.</Txt>
+      <Problem>{problem}</Problem>
+      <Problem>{sessionProblem}</Problem>
+      {mustChoose ? (
+        <Card>
+          <Txt variant="label">This device has another account’s people</Txt>
+          <Txt>Syncing is paused until you choose what happens to the people and packs on this device.</Txt>
+          <Wrap>
+            <Button label="Add them to this account" onPress={() => void chooseForOtherAccount('add')} />
+            <Button
+              kind="danger"
+              label="Replace them"
+              onPress={() =>
+                confirm(
+                  'Replace what is on this device?',
+                  'The people and packs here now are removed from this device, and this account’s are shown instead.',
+                  'Replace',
+                  () => void chooseForOtherAccount('replace'),
+                )
+              }
+            />
+          </Wrap>
+        </Card>
+      ) : null}
+    </Section>
+  );
+}
+
 function SignOutButton() {
   const { busy, error, run } = useTask();
   return (
@@ -350,9 +407,9 @@ function AccountActions() {
         onPress={() =>
           confirm(
             'Delete your account?',
-            'This erases your profile, friends, and every tap you sent or received. The people and messages on this device stay.',
+            'This erases your profile, friends, synced copy, and every tap you sent or received. The people and messages on this device stay.',
             'Delete account',
-            () => void run(api.deleteAccount),
+            () => void run(deleteAccount),
           )
         }
       />

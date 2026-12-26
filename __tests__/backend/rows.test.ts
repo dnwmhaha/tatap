@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { readableError, toFriend, toReceivedTap } from '@/backend/rows';
+import { newTaps, readableError, toFriend, toReceivedTap } from '@/backend/rows';
 
 const mina = { id: 'a', handle: 'mina', display_name: 'Mina' };
 const leo = { id: 'b', handle: 'leo', display_name: 'Leo' };
@@ -22,11 +22,23 @@ describe('rows', () => {
   });
 });
 
+describe('newTaps', () => {
+  const tap = (id: string, read = false) => ({
+    id, senderId: 'a', senderName: 'Mina', body: id, emoji: null, createdAt: '', read,
+  });
+  it('finds unread arrivals, oldest first', () => {
+    const before = [tap('1')];
+    expect(newTaps(before, [tap('4', true), tap('3'), tap('2'), tap('1')]).map((t) => t.id)).toEqual(['2', '3']);
+    expect(newTaps(before, before)).toEqual([]);
+  });
+});
+
 describe('readableError', () => {
   const generic = readableError(undefined);
 
   it('explains every error the database raises on purpose', () => {
-    const sql = readFileSync(new URL('../../supabase/migrations/20261226000000_people.sql', import.meta.url), 'utf8');
+    const migrations = new URL('../../supabase/migrations/', import.meta.url);
+    const sql = readdirSync(migrations).map((file) => readFileSync(new URL(file, migrations), 'utf8')).join();
     const codes = [...sql.matchAll(/raise exception '(\w+)'/g)].map((match) => match[1]!);
     expect(codes.length).toBeGreaterThan(5);
     for (const code of codes) expect(readableError(code), code).not.toBe(generic);

@@ -8,7 +8,7 @@ const message: Message = { id: 'late', text: 'Late & sorry? 100%', emoji: '⏳' 
 const person = (route: Route): Person => ({ id: 'p', name: 'Mina', color: 'mint', route, packIds: [] });
 const userId = '7f0c2c5e-52f5-4a4f-9d6e-0f6d2f0f1a11';
 const deps = (over: Partial<SendDeps> = {}): SendDeps => ({
-  platform: 'android',
+  smsStyle: 'standard',
   openUrl: vi.fn(async () => true),
   sendTap: vi.fn(async () => undefined),
   ...over,
@@ -17,18 +17,18 @@ const deps = (over: Partial<SendDeps> = {}): SendDeps => ({
 describe('handOffUrl', () => {
   it('uses the separator each platform expects for SMS', () => {
     const route = { channel: 'sms', phone: '+15550100' } as const;
-    expect(handOffUrl(route, 'a b', 'ios')).toBe('sms:+15550100&body=a%20b');
-    expect(handOffUrl(route, 'a b', 'android')).toBe('sms:+15550100?body=a%20b');
+    expect(handOffUrl(route, 'a b', 'apple')).toBe('sms:+15550100&body=a%20b');
+    expect(handOffUrl(route, 'a b', 'standard')).toBe('sms:+15550100?body=a%20b');
   });
 
   it('escapes text so that it cannot add parameters', () => {
-    const url = new URL(handOffUrl({ channel: 'whatsapp', phone: '+447700900123' }, 'a&b=c#d?', 'web'));
+    const url = new URL(handOffUrl({ channel: 'whatsapp', phone: '+447700900123' }, 'a&b=c#d?', 'standard'));
     expect(url.pathname).toBe('/447700900123');
     expect([...url.searchParams]).toEqual([['text', 'a&b=c#d?']]);
   });
 
   it('keeps the @ in an email address', () => {
-    expect(handOffUrl({ channel: 'email', email: 'a+b@x.co' }, 'Hi', 'web')).toBe(
+    expect(handOffUrl({ channel: 'email', email: 'a+b@x.co' }, 'Hi', 'standard')).toBe(
       'mailto:a%2Bb@x.co?subject=Hi&body=Hi',
     );
   });

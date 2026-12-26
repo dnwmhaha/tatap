@@ -93,6 +93,9 @@ function What({ pad, person }: { pad: Exclude<Pad, { step: 'who' }>; person: Per
   const insets = useSafeAreaInsets();
   const data = useData();
   const packs = packsFor(data, person).filter((pack) => pack.messages.length > 0);
+  const visible = JSON.stringify(packs);
+  useEffect(() => dispatchPad({ type: 'messages-changed', now: performance.now() }), [visible]);
+
   const sendingId = pad.step === 'sending' ? pad.messageId : null;
   const failure = pad.step === 'what' ? pad.failure : null;
 
@@ -103,6 +106,17 @@ function What({ pad, person }: { pad: Exclude<Pad, { step: 'who' }>; person: Per
         return true;
       });
       return () => subscription.remove();
+    }, []),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'web') return;
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') dispatchPad({ type: 'back' });
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
     }, []),
   );
 

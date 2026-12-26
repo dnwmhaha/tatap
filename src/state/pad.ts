@@ -1,11 +1,12 @@
 import { randomUUID } from 'expo-crypto';
-import { Linking, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { create } from 'zustand';
 
 import { sendTap } from '@/backend/api';
 import { messageLine, type Message, type Person } from '@/core/model';
 import { initialPad, padReducer, type Pad, type PadEvent } from '@/core/pad';
 import { send } from '@/core/send';
+import { openUrl } from '@/desktop/bridge';
 
 export const usePad = create<Pad>(() => initialPad);
 
@@ -31,8 +32,11 @@ export async function pickMessage(person: Person, message: Message): Promise<voi
   if (pad === before || pad.step !== 'sending') return;
 
   const result = await send(person, message, pad.attempt.clientId, {
-    platform: Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'web',
-    openUrl: (url) => Linking.openURL(url),
+    smsStyle:
+      Platform.OS === 'ios' || (Platform.OS === 'web' && /Mac|iPhone|iPad/.test(navigator.userAgent))
+        ? 'apple'
+        : 'standard',
+    openUrl,
     sendTap,
   });
   dispatchPad({ type: 'finished', clientId: pad.attempt.clientId, result });

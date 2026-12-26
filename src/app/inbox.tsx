@@ -5,17 +5,20 @@ import type { ReceivedTap } from '@/backend/rows';
 import { markInboxRead, refreshAccount, useAccount } from '@/state/account';
 import { useData } from '@/state/data';
 import { pickPerson, usePad } from '@/state/pad';
+import { useInFront } from '@/ui/use-in-front';
 import { Button, Card, Offline, Page, Problem, Txt } from '@/ui/kit';
 
 export default function InboxScreen() {
   const { phase, inbox, loaded, problem } = useAccount();
+  const inFront = useInFront();
 
   useFocusEffect(useCallback(() => void refreshAccount(), []));
 
   useEffect(() => {
+    if (!inFront) return;
     // If this fails the taps stay marked as new, and the next visit tries again.
     markInboxRead().catch(() => undefined);
-  }, [inbox]);
+  }, [inbox, inFront]);
 
   if (phase === 'offline') {
     return (

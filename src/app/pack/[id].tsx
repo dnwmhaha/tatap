@@ -3,6 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { moveMessage, removeMessage, removePack, saveMessage, savePack } from '@/core/data';
+import { applyEdits } from '@/core/merge';
 import { MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH, messageLine, type Message, type Pack } from '@/core/model';
 import { updateData, useData } from '@/state/data';
 import { confirm } from '@/ui/confirm';
@@ -26,7 +27,8 @@ export default function PackScreen() {
 
 function PackEditor({ pack }: { pack: Pack }) {
   const [name, setName] = useState(pack.name);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Message | null>(null);
+  const [added, setAdded] = useState(0);
 
   // Applies to the stored pack, not the rendered one, so quick taps never undo each other.
   const change = (edit: (current: Pack) => Pack) =>
@@ -36,7 +38,7 @@ function PackEditor({ pack }: { pack: Pack }) {
     });
 
   function remove() {
-    confirm(`Delete ${pack.name}?`, 'Its messages disappear for everyone who uses this pack.', 'Delete', () => {
+    confirm(`Delete ${pack.name}?`, 'Its messages disappear for everyone on your pad who uses it, on every device you sync.', 'Delete', () => {
       router.back();
       updateData((data) => removePack(data, pack.id));
     });
@@ -49,12 +51,15 @@ function PackEditor({ pack }: { pack: Pack }) {
         {pack.messages.length === 0 ? <Txt>No messages yet. Add the first one below.</Txt> : null}
         {pack.messages.map((message, index) => (
           <Card key={message.id}>
-            {editing === message.id ? (
+            {editing?.id === message.id ? (
               <MessageForm
-                message={message}
+                message={editing}
                 action="Save"
                 onSave={(saved) => {
-                  change((current) => saveMessage(current, saved));
+                  change((current) => {
+                    const stored = current.messages.find(({ id }) => id === saved.id);
+                    return saveMessage(current, stored ? applyEdits(editing, saved, stored) : saved);
+                  });
                   setEditing(null);
                 }}
                 onCancel={() => setEditing(null)}
@@ -63,7 +68,7 @@ function PackEditor({ pack }: { pack: Pack }) {
               <>
                 <Txt>{messageLine(message)}</Txt>
                 <Wrap>
-                  <Button label="Edit" accessibilityLabel={`Edit ${message.text}`} onPress={() => setEditing(message.id)} />
+                  <Button label="Edit" accessibilityLabel={`Edit ${message.text}`} onPress={() => setEditing(message)} />
                   <Button
                     label="Up"
                     accessibilityLabel={`Move ${message.text} up`}
@@ -96,9 +101,12 @@ function PackEditor({ pack }: { pack: Pack }) {
       <Section title="Add a message">
         <MessageForm
           // A new key after each addition clears the form.
-          key={pack.messages.length}
+          key={added}
           action="Add message"
-          onSave={(added) => change((current) => saveMessage(current, added))}
+          onSave={(message) => {
+            change((current) => saveMessage(current, message));
+            setAdded((count) => count + 1);
+          }}
         />
       </Section>
 

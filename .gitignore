@@ -9,6 +9,10 @@ expo-env.d.ts
 /ios
 /android
 
+# Desktop build
+/desktop/target/
+/desktop/gen/
+
 # Supabase CLI
 supabase/.temp/
 supabase/.branches/

@@ -33,6 +33,12 @@ describe('padReducer', () => {
     expect(run([pick('yes', 'c1', 1000 + ARM_GUARD_MS)], armed).step).toBe('sending');
   });
 
+  it('guards again when the messages move under the finger', () => {
+    const moved = run([pickMina, { type: 'messages-changed', now: 4900 }]);
+    expect(run([pick('yes', 'c1', 5000)], moved).step).toBe('what');
+    expect(run([pick('yes', 'c1', 4900 + ARM_GUARD_MS)], moved).step).toBe('sending');
+  });
+
   it('ignores further taps while sending, so one tap is one message', () => {
     const sending = run([pickMina, pick('yes', 'c1')]);
     expect(run([pick('yes', 'c2'), pick('no', 'c3'), { type: 'back' }, pickMina], sending)).toBe(sending);

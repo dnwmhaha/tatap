@@ -8,10 +8,12 @@
 | `src/state/` | What the app remembers: on-device data, the pad, the signed-in account. |
 | `src/backend/` | The only code that talks to Supabase or push services. |
 | `src/ui/`, `src/app/` | Components, and one file per screen (Expo Router). |
+| `src/desktop/` | The bridge to the Rust shell. Does nothing on phones and in browsers. |
+| `desktop/` | The Rust shell: tray, shortcut, notifications, encrypted session, opening other apps. |
 | `supabase/` | Schema, access rules, and the `send-tap` Edge Function. |
 
-People, packs and messages live on the device only. The server knows about accounts, friendships and taps sent
-between taTap users.
+People, packs and messages live on the device. If you sign in, the server also keeps a copy so that your devices can
+sync. Without an account, nothing leaves the device until you send it.
 
 ## The second tap
 
@@ -53,6 +55,52 @@ sequenceDiagram
 The push is best effort. It runs after the reply, is attempted once, and is not retried. The tap itself is already
 stored, so it still appears in the inbox.
 
+## Sync
+
+Each account has one pad: a single document with all people and packs. The device does the merging, and the server only
+refuses a save based on an outdated revision.
+
+```mermaid
+sequenceDiagram
+    participant A as Phone
+    participant PG as Supabase Postgres
+    participant RT as Supabase Realtime
+    participant B as Computer
+
+    A->>PG: read pad (revision 4)
+    Note over A: merge with local changes
+    A->>PG: save_pad(expected 4)
+    PG-->>A: revision 5, or null if another device was first
+    PG-->>RT: pad changed
+    RT-->>B: sync now
+    B->>PG: read pad (revision 5), merge
+```
+
+| | |
+| --- | --- |
+| Input | The last pad this device saw, the pad on this device, and the pad on the server |
+| Output | One merged pad, on the device and the server |
+| When | 1 second after an edit, when another device saves, when the app opens or reconnects, and 30 seconds after a failure |
+
+`mergeData` in `src/core/merge.ts` has the rules. A change made on one device only is always kept. If two devices change
+the same field, the one that syncs last wins. An item deleted on one device but edited on the other is kept.
+
+- The last-seen pad is written after the data it describes. If the app stops in between, the next sync repeats work
+  instead of mistaking missing data for deletions.
+- If a different account signs in on a device, syncing pauses until the user chooses to add or replace what is there.
+- If a device's data is lost or unreadable, the next sync restores it from the server.
+- If you change the shape of `dataSchema`, raise its `version`. Older apps then stop syncing and ask for an update,
+  instead of dropping the fields they do not know.
+
+## The desktop shell
+
+The window can call five Rust commands (`desktop/src/lib.rs`) and no Tauri plugins. Rust opens only `sms:`, `mailto:` and
+`https://wa.me/` links. The content security policy allows connections to `*.supabase.co` only. If you host Supabase
+yourself, add your address in `desktop/tauri.conf.json`.
+
+The session is encrypted on disk with a key from the system keychain. If there is no keychain, it is kept in memory and
+you sign in again next time.
+
 ## Who can see and do what
 
 Clients can only read, and Row-Level Security limits what they read. Every write goes through a Postgres function that
@@ -64,6 +112,7 @@ checks the caller. `__tests__/supabase/people.test.ts` covers these rules.
 | `connections` | The two people in it, except requests from someone you blocked |
 | `blocks` | The person who blocked |
 | `taps` | Sender and recipient |
+| `pads` | You |
 | `push_tokens` | Nobody. The Edge Function reads them through `claim_tap_push()` |
 
 - Only friends can tap each other. Both have to agree.
@@ -72,9 +121,10 @@ checks the caller. `__tests__/supabase/people.test.ts` covers these rules.
 - The Supabase secret key is used only inside the Edge Function, for two functions that handle push tokens.
 - Anyone signed in can find out whether a handle exists, because that is how you add someone.
 - Deleting an account deletes its taps from both people's inboxes.
-- The sign-in session is stored unencrypted in the app's private storage, as in Supabase's own Expo guide. Android
+- On phones and in browsers, the sign-in session is stored unencrypted in the app's private storage, as in Supabase's own Expo guide. Android
   backups are turned off so that it stays on the device.
-- Taps are otherwise kept indefinitely, and are not end-to-end encrypted: whoever runs the server can read them.
+- Taps are otherwise kept indefinitely. Taps and pads are not end-to-end encrypted: whoever runs the server can read
+  them, including the phone numbers and email addresses in a pad.
 
 ## Adding a new kind of target
 

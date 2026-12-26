@@ -9,7 +9,8 @@ picks a message, and the second tap is the one that sends. That is why the secon
 - **No account needed** for SMS, WhatsApp and email. taTap opens that app with your message filled in, and you press
   send there.
 - **Truly two taps** between taTap users, with an optional account.
-- **Runs on** iOS, Android and the web.
+- **Runs on** iOS, Android, Windows, macOS, Linux and the web.
+- **Stays in sync.** Sign in, and your people and packs are the same on your phone and your computer.
 
 People come first. The aim is for the second tap to reach anything: lights, voice assistants, cars, a local AI.
 See [adding a new kind of target](docs/ARCHITECTURE.md#adding-a-new-kind-of-target).
@@ -23,11 +24,27 @@ npm install
 npm start
 ```
 
-Press `w` for the web, or open it on a phone. Everything except in-app taps works without further setup.
+Press `w` for the web, or open it on a phone. Everything except in-app taps and sync works without further setup.
 
-## Set up in-app taps
+## Computer app
 
-In-app taps need a [Supabase](https://supabase.com) project.
+The desktop app is a [Tauri](https://tauri.app) app: a Rust shell in `desktop/` around the same screens as mobile. You
+need [Rust](https://rustup.rs) and
+[Tauri's system libraries](https://v2.tauri.app/start/prerequisites/).
+
+```sh
+npm run desktop         # run it while developing
+npm run desktop:build   # make an installer for the computer you are on
+```
+
+`Alt+Shift+T` shows or hides taTap from anywhere. This does not work on Linux with Wayland. Closing the window keeps
+taTap in the tray so that taps can still reach you. Quit from the tray menu.
+
+Installers are not signed yet, so Windows and macOS warn before opening one.
+
+## Set up accounts and sync
+
+In-app taps and syncing between devices need a [Supabase](https://supabase.com) project.
 
 1. Create the tables and deploy the send function:
 
@@ -59,7 +76,8 @@ Expo, and then Apple or Google, to reach a phone.
 ## Contribute
 
 ```sh
-npm run check   # types, lint and tests
+npm run check                                   # types, lint and tests
+cargo test --manifest-path desktop/Cargo.toml   # the desktop shell
 ```
 
 The database tests run the real migration in an in-process Postgres, so you do not need Docker or a Supabase project.

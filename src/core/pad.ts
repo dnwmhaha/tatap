@@ -33,6 +33,8 @@ export type PadEvent =
   | { type: 'pick-person'; personId: string; now: number }
   | { type: 'pick-message'; messageId: string; content: string; newClientId: string; now: number }
   | { type: 'finished'; clientId: string; result: SendResult }
+  /** The messages on screen moved or changed, for example because another device synced. */
+  | { type: 'messages-changed'; now: number }
   | { type: 'back' }
   | { type: 'clear-notice' };
 
@@ -72,6 +74,10 @@ export function padReducer(pad: Pad, event: PadEvent): Pad {
       };
       return { step: 'sending', messageId: event.messageId, attempt, unconfirmed: recent };
     }
+
+    case 'messages-changed':
+      // The finger may already be on its way down, so guard again.
+      return pad.step === 'what' ? { ...pad, armedAt: event.now } : pad;
 
     case 'finished': {
       if (pad.step !== 'sending' || pad.attempt.clientId !== event.clientId) return pad;

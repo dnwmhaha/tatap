@@ -6,7 +6,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { parseEmail, parsePhone } from '@/core/address';
 import { nextColor, personColorNames, personColors } from '@/core/colors';
 import { removePerson, savePerson } from '@/core/data';
+import { applyEdits } from '@/core/merge';
 import { MAX_NAME_LENGTH, type Person, type Route } from '@/core/model';
+import { useAccount } from '@/state/account';
 import { updateData, useData } from '@/state/data';
 import { dispatchPad } from '@/state/pad';
 import { confirm } from '@/ui/confirm';
@@ -61,6 +63,9 @@ function PersonForm({ person }: { person: Person | undefined }) {
   const { people, packs } = useData();
   const friendRoute = person?.route.channel === 'tatap' ? person.route : null;
 
+  const [opened] = useState(person);
+  const signedIn = useAccount((state) => state.phase === 'signed-in');
+
   const [name, setName] = useState(person?.name ?? '');
   const [color, setColor] = useState(person?.color ?? nextColor(people.map((other) => other.color)));
   const [channel, setChannel] = useState<TypedChannel>(
@@ -80,14 +85,19 @@ function PersonForm({ person }: { person: Person | undefined }) {
     if (!name.trim()) return setProblem('Enter a name.');
     const route = friendRoute ?? parseRoute(channel, address);
     if (typeof route === 'string') return setProblem(route);
-    updateData((data) =>
-      savePerson(data, { id: person?.id ?? randomUUID(), name: name.trim(), color, route, packIds }),
-    );
+    const edited: Person = { id: opened?.id ?? randomUUID(), name: name.trim(), color, route, packIds };
+    updateData((data) => {
+      const current = data.people.find((other) => other.id === edited.id);
+      return savePerson(data, opened && current ? applyEdits(opened, edited, current) : edited);
+    });
     router.back();
   }
 
   function remove({ id, name: savedName }: Person) {
-    confirm(`Remove ${savedName}?`, 'This removes them from your pad on this device.', 'Remove', () => {
+    const detail = signedIn
+      ? 'This removes them from your pad on all your devices.'
+      : 'This removes them from your pad.';
+    confirm(`Remove ${savedName}?`, detail, 'Remove', () => {
       dispatchPad({ type: 'back' });
       updateData((data) => removePerson(data, id));
       router.dismissTo('/');

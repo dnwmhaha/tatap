@@ -12,6 +12,8 @@ import { AppState, View } from 'react-native';
 import { useOpenedNotification } from '@/backend/push';
 import { refreshAccount, startAccount } from '@/state/account';
 import { dataStore, useDataStatus } from '@/state/data';
+import { syncNow } from '@/state/sync';
+import { ConfirmHost } from '@/ui/confirm';
 import { Button, Txt } from '@/ui/kit';
 import { font, useTheme } from '@/ui/theme';
 
@@ -30,7 +32,9 @@ export default function RootLayout() {
     void dataStore.getState().load();
     const stop = startAccount();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refreshAccount();
+      if (state !== 'active') return;
+      void refreshAccount();
+      void syncNow();
     });
     return () => {
       stop();
@@ -48,6 +52,7 @@ export default function RootLayout() {
   return (
     <>
       <StatusBar style="auto" />
+      <ConfirmHost />
       <NotificationLinks />
       <Stack
         screenOptions={{

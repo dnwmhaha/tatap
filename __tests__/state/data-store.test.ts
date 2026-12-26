@@ -87,4 +87,33 @@ describe('data store', () => {
     expect(items.has(DATA_KEY)).toBe(true);
     expect(store.getState().problem).toBeNull();
   });
+
+  it('stays usable when a later reload fails', async () => {
+    const { storage } = memory();
+    let fail = false;
+    const store = createDataStore({
+      ...storage,
+      getItem: (key) => (fail ? Promise.reject(new Error('busy')) : storage.getItem(key)),
+    });
+    expect(await store.getState().load()).toBe(true);
+    fail = true;
+    expect(await store.getState().load()).toBe(false);
+    expect(store.getState().status).toBe('ready');
+  });
+
+  it('flush retries a save that failed', async () => {
+    const { items, storage } = memory();
+    let fail = true;
+    const store = createDataStore({
+      ...storage,
+      setItem: (key, value) => (fail ? Promise.reject(new Error('full')) : storage.setItem(key, value)),
+    });
+    await store.getState().load();
+    fail = true;
+    store.getState().update((data) => removePack(data, 'work'));
+    expect(await store.getState().flush()).toBe(false);
+    fail = false;
+    expect(await store.getState().flush()).toBe(true);
+    expect(items.get(DATA_KEY)).not.toContain('"work"');
+  });
 });

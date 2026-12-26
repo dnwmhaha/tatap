@@ -20,7 +20,8 @@ export interface TapRequest {
 }
 
 export interface SendDeps {
-  platform: 'ios' | 'android' | 'web';
+  /** Apple's Messages separates the body with '&' instead of the standard '?'. */
+  smsStyle: 'apple' | 'standard';
   openUrl(url: string): Promise<unknown>;
   /** Null when this build has no backend. Rejects with a readable message on failure. */
   sendTap: ((request: TapRequest) => Promise<void>) | null;
@@ -34,12 +35,11 @@ const appNames: Record<Exclude<Channel, 'tatap'>, string> = {
   email: 'an email app',
 };
 
-export function handOffUrl(route: HandOffRoute, text: string, platform: SendDeps['platform']): string {
+export function handOffUrl(route: HandOffRoute, text: string, smsStyle: SendDeps['smsStyle']): string {
   const body = encodeURIComponent(text);
   switch (route.channel) {
     case 'sms':
-      // iOS separates the body with '&' instead of the standard '?'.
-      return `sms:${route.phone}${platform === 'ios' ? '&' : '?'}body=${body}`;
+      return `sms:${route.phone}${smsStyle === 'apple' ? '&' : '?'}body=${body}`;
     case 'whatsapp':
       return `https://wa.me/${route.phone.slice(1)}?text=${body}`;
     case 'email':
@@ -76,7 +76,7 @@ export async function send(
     }
   }
   try {
-    await deps.openUrl(handOffUrl(route, messageLine(message), deps.platform));
+    await deps.openUrl(handOffUrl(route, messageLine(message), deps.smsStyle));
     return { status: 'handed-off' };
   } catch {
     return {

@@ -3,7 +3,10 @@ import { create } from 'zustand';
 import * as api from '@/backend/api';
 import { hasStoredSession, supabase } from '@/backend/client';
 import { disablePush, enablePush } from '@/backend/push';
-import type { Friend, Profile, ReceivedTap } from '@/backend/rows';
+import { newTaps, type Friend, type Profile, type ReceivedTap } from '@/backend/rows';
+import { notifyDesktop } from '@/desktop/bridge';
+
+import { forgetSync, startSync, syncNow } from './sync';
 
 interface Account {
   /** 'offline' means signed in, but the session cannot be refreshed until the server is reachable. */
@@ -42,6 +45,9 @@ export async function refreshAccount(): Promise<void> {
       api.loadInbox(userId),
     ]);
     if (outdated()) return;
+    const before = useAccount.getState();
+    // Phones get a push notification instead. The first load is not news.
+    if (before.loaded) newTaps(before.inbox, inbox).forEach(notifyDesktop);
     useAccount.setState({ profile, friends, inbox, loaded: true, problem: null });
     // Registering needs a profile, so a new account cannot do it at sign-in. Best
     // effort: without it taps still arrive, just not as notifications.
@@ -81,7 +87,15 @@ export function startAccount(): () => void {
     // Supabase holds a lock during this callback, so its client can only be used after it returns.
     setTimeout(() => {
       if (useAccount.getState().userId !== userId) return;
-      stopListening = api.onInboxChanged(userId, () => void refreshAccount());
+      const stopSync = startSync(userId);
+      const stopServer = api.onServerChange(userId, {
+        onTap: () => void refreshAccount(),
+        onPad: () => void syncNow(),
+      });
+      stopListening = () => {
+        stopSync();
+        stopServer();
+      };
       void refreshAccount();
     }, 0);
   });
@@ -101,7 +115,14 @@ async function noteIfOffline(): Promise<void> {
 export async function signOut(): Promise<void> {
   // If this fails the device could keep receiving this account's taps, so let the error stop the sign-out.
   await disablePush();
+  // Last chance to send unsynced edits. Offline, they stay on this device.
+  await Promise.race([syncNow(), new Promise((resolve) => setTimeout(resolve, 5_000))]);
   await api.signOut();
+}
+
+export async function deleteAccount(): Promise<void> {
+  await api.deleteAccount();
+  await forgetSync();
 }
 
 export async function markInboxRead(): Promise<void> {

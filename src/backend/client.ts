@@ -1,6 +1,10 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
+
+import { inDesktopApp } from '@/desktop/bridge';
+
+import { fetchWithTimeout } from './fetch';
+import { sessionStorage } from './session-storage';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -11,8 +15,12 @@ const SESSION_KEY = 'tatap.session';
 export const supabase =
   url && key
     ? createClient(url, key, {
+        global: { fetch: fetchWithTimeout },
+        // Webviews slow down timers in a hidden window, but not in a worker. Without
+        // this the live connection could drop while the desktop app is in the tray.
+        realtime: { worker: inDesktopApp },
         auth: {
-          storage: AsyncStorage,
+          storage: sessionStorage,
           storageKey: SESSION_KEY,
           persistSession: true,
           autoRefreshToken: true,
@@ -26,7 +34,7 @@ export const supabase =
  * what happens when the app opens offline. Supabase reports that as no session.
  */
 export async function hasStoredSession(): Promise<boolean> {
-  return (await AsyncStorage.getItem(SESSION_KEY)) !== null;
+  return (await sessionStorage.getItem(SESSION_KEY)) !== null;
 }
 
 // Timers do not run in the background, so refresh the session only while the app is open.

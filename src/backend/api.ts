@@ -1,5 +1,6 @@
 import { FunctionsHttpError, REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 
+import type { Data } from '@/core/model';
 import { UnconfirmedError, type TapRequest } from '@/core/send';
 
 import { supabase } from './client';
@@ -134,21 +135,44 @@ export async function loadInbox(myId: string): Promise<ReceivedTap[]> {
 
 export const markTapsRead = (ids: string[]) => call('mark_taps_read', { p_ids: ids });
 
+// The synced pad
+
+export async function loadPad(userId: string): Promise<{ revision: number; data: unknown } | null> {
+  const { data, error } = await client()
+    .from('pads')
+    .select('revision, data')
+    .eq('user_id', userId)
+    .maybeSingle<{ revision: number; data: unknown }>();
+  check(error, 'database');
+  return data;
+}
+
+export async function savePad(expected: number, pad: Data): Promise<number | null> {
+  return (await call('save_pad', { p_expected: expected, p_data: pad })) as number | null;
+}
+
 /**
- * Calls back when a tap arrives, and each time the live connection is made, since
- * taps may have arrived while it was down. Returns a function that stops listening.
+ * Calls back when a tap arrives, and when another device changes the pad. Both also run
+ * each time the live connection is made, to catch up on what happened while it was down. Returns a function that stops listening.
  */
-export function onInboxChanged(myId: string, listener: () => void): () => void {
+export function onServerChange(
+  myId: string,
+  { onTap, onPad }: { onTap: () => void; onPad: () => void },
+): () => void {
   const channel = client()
     // `wait` holds SUBSCRIBED until the server is really listening, so nothing slips between.
-    .channel(`inbox:${myId}`, { config: { postgres_changes_options: { wait: true } } })
+    .channel(`user:${myId}`, { config: { postgres_changes_options: { wait: true } } })
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'taps', filter: `recipient_id=eq.${myId}` },
-      listener,
+      onTap,
     )
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'pads', filter: `user_id=eq.${myId}` }, onPad)
     .subscribe((status) => {
-      if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) listener();
+      if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
+        onTap();
+        onPad();
+      }
     });
   return () => void client().removeChannel(channel);
 }

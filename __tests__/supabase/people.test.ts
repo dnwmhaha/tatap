@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { PGlite, type Transaction } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-// Runs the real migration in Postgres (PGlite). The stubs below stand in for the
+// Runs the real migrations in Postgres (PGlite). The stubs below stand in for the
 // parts Supabase provides, including its default of granting everything on new
 // tables and functions, so that the migration has to revoke it.
 const supabaseStubs = `
@@ -49,7 +49,10 @@ const tap = async (from: string, to: string, client: number, body = 'On my way')
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(supabaseStubs);
-  await db.exec(readFileSync(new URL('../../supabase/migrations/20261226000000_people.sql', import.meta.url), 'utf8'));
+  const migrations = new URL('../../supabase/migrations/', import.meta.url);
+  for (const file of readdirSync(migrations).sort()) {
+    await db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+  }
 });
 afterAll(() => db.close());
 
@@ -233,5 +236,38 @@ describe('push', () => {
     await as(leo, `select register_push_token('shared')`);
     await as(mina, `select unregister_push_token('shared')`);
     expect((await db.query('select user_id from push_tokens')).rows).toEqual([{ user_id: leo }]);
+  });
+});
+
+describe('pads', () => {
+  const save = async (user: string, expected: number, data: unknown = { version: 1 }) =>
+    (await as<{ r: number | null }>(user, 'select save_pad($1, $2) as r', [expected, JSON.stringify(data)]))[0]!.r;
+
+  it('are private to their owner', async () => {
+    await save(mina, 0);
+    expect(await as(mina, 'select revision from pads')).toEqual([{ revision: 1 }]);
+    expect(await as(leo, 'select * from pads')).toEqual([]);
+    await expect(as('anon', 'select * from pads')).rejects.toThrow(/permission denied/);
+    await expect(as(mina, `update pads set data = '{}'`)).rejects.toThrow(/permission denied/);
+  });
+
+  it('are saved only over the revision the device has seen', async () => {
+    expect(await save(mina, 0)).toBe(1);
+    expect(await save(mina, 0)).toBeNull();
+    expect(await save(mina, 1, { version: 1, n: 2 })).toBe(2);
+    expect(await save(mina, 1, { version: 1, n: 3 })).toBeNull();
+    expect(await as(mina, 'select data from pads')).toEqual([{ data: { version: 1, n: 2 } }]);
+    expect(await save(leo, 0)).toBe(1);
+  });
+
+  it('reject anything that is not an object, or is too large', async () => {
+    await expect(save(mina, 0, [])).rejects.toThrow('pad_rejected');
+    await expect(save(mina, 0, { x: 'x'.repeat(1_000_001) })).rejects.toThrow('pad_rejected');
+  });
+
+  it('go with the account', async () => {
+    await save(mina, 0);
+    await as(mina, 'select delete_account()');
+    expect((await db.query('select * from pads')).rows).toEqual([]);
   });
 });

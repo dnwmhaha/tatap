@@ -69,6 +69,12 @@ export function toReceivedTap(row: z.infer<typeof tapRow>): ReceivedTap {
   };
 }
 
+/** Unread taps in `after` that were not in `before`, oldest first. */
+export function newTaps(before: readonly ReceivedTap[], after: readonly ReceivedTap[]): ReceivedTap[] {
+  const seen = new Set(before.map((tap) => tap.id));
+  return after.filter((tap) => !tap.read && !seen.has(tap.id)).reverse();
+}
+
 const errorText: Record<string, string> = {
   not_signed_in: 'Sign in again to continue.',
   not_connected: 'You are not connected yet. They need to accept your request first.',
@@ -82,6 +88,7 @@ const errorText: Record<string, string> = {
   too_many_requests: 'You have 50 requests waiting. Cancel some before sending more.',
   unblock_first: 'You blocked this person. Unblock them first.',
   request_not_found: 'That request was withdrawn.',
+  pad_rejected: 'Your pad is too large to sync. Delete some messages or packs.',
   otp_expired: 'That code is wrong or has expired. Ask for a new one.',
   over_email_send_rate_limit: 'Too many codes sent. Wait a few minutes and try again.',
   email_address_invalid: 'That email address does not look right.',
