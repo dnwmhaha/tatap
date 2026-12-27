@@ -1,6 +1,37 @@
-.gradle
-/local.properties
-/.idea/workspace.xml
-/.idea/libraries
+node_modules/
+
+# Expo
+.expo/
+dist/
+expo-env.d.ts
+
+# Generated native projects
+/ios
+/android
+
+# Desktop build
+/desktop/target/
+/desktop/gen/
+
+# Supabase CLI
+supabase/.temp/
+supabase/.branches/
+
+# Secrets and signing
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+
+*.tsbuildinfo
+npm-debug.*
 .DS_Store
-/build
+.idea/
