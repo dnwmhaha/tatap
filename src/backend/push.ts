@@ -63,6 +63,16 @@ export async function disablePush(): Promise<void> {
   await AsyncStorage.removeItem(TOKEN_KEY);
 }
 
+/**
+ * Call after the server ended the session, for example because the user signed out
+ * everywhere. Does nothing after a normal sign-out, which has already unregistered.
+ */
+export async function forgetPush(): Promise<void> {
+  if (!(await AsyncStorage.getItem(TOKEN_KEY))) return;
+  await Notifications.unregisterForNotificationsAsync();
+  await AsyncStorage.removeItem(TOKEN_KEY);
+}
+
 /** Runs `open` when the user opens a tap's notification, including one that launched the app. */
 export function useOpenedNotification(open: () => void): void {
   const response = Notifications.useLastNotificationResponse();

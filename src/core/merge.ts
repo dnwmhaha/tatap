@@ -7,6 +7,9 @@ import type { Data, Message, Pack, Person } from './model';
 // A change made on one side only is kept. If both sides changed the same field,
 // mine wins, because it is what the user is looking at. An item deleted on one
 // side but edited on the other is kept.
+//
+// Forms use the same rules when saving, because a sync may have changed the item since
+// the form opened: `base` is the item then, `mine` the form, `theirs` the item now.
 
 /** Structural equality that ignores key order, which Postgres jsonb does not keep. */
 export function same(a: unknown, b: unknown): boolean {
@@ -64,7 +67,7 @@ function mergeItems<T extends { id: string }>(
   });
 }
 
-const mergeMessage = (base: Message | undefined, mine: Message, theirs: Message): Message => ({
+export const mergeMessage = (base: Message | undefined, mine: Message, theirs: Message): Message => ({
   id: mine.id,
   text: pick(base?.text, mine.text, theirs.text),
   emoji: pick(base?.emoji, mine.emoji, theirs.emoji),
@@ -80,7 +83,7 @@ function mergePack(known: Pack | undefined, mine: Pack, theirs: Pack): Pack {
   };
 }
 
-const mergePerson = (base: Person | undefined, mine: Person, theirs: Person): Person => ({
+export const mergePerson = (base: Person | undefined, mine: Person, theirs: Person): Person => ({
   id: mine.id,
   name: pick(base?.name, mine.name, theirs.name),
   color: pick(base?.color, mine.color, theirs.color),
@@ -89,11 +92,17 @@ const mergePerson = (base: Person | undefined, mine: Person, theirs: Person): Pe
 });
 
 export function mergeData(base: Data, mine: Data, theirs: Data): Data {
-  // Someone added separately on two devices has two ids but one address. Keep the server's.
+  // Someone added separately on two devices has two ids. Keep the server's. Families can
+  // share a phone or email, so an address alone is not enough, but a friend's account is.
+  const nameOf = (person: Person) => person.name.trim().toLowerCase();
+  const samePerson = (a: Person, b: Person) =>
+    a.route.channel === 'tatap' && b.route.channel === 'tatap'
+      ? a.route.userId === b.route.userId
+      : same(a.route, b.route) && nameOf(a) === nameOf(b);
   const known = new Set(base.people.map((person) => person.id));
   const isDuplicate = (person: Person) =>
     !known.has(person.id) &&
-    theirs.people.some((other) => other.id !== person.id && !known.has(other.id) && same(other.route, person.route));
+    theirs.people.some((other) => other.id !== person.id && !known.has(other.id) && samePerson(other, person));
 
   const packs = mergeItems(base.packs, mine.packs, theirs.packs, mergePack);
   const packIds = new Set(packs.map((pack) => pack.id));
@@ -110,13 +119,27 @@ export function mergeData(base: Data, mine: Data, theirs: Data): Data {
 }
 
 /**
- * What to store when a form is saved: the user's changes since it was `opened`, on
- * top of `current`, which a sync may have changed in the meantime.
+ * Adds `mine` to `theirs`, for data that comes from a different account. Nothing in
+ * `theirs` is deleted or changed, whatever is missing or different in `mine`.
  */
-export function applyEdits<T extends object>(opened: T, edited: T, current: T): T {
-  const result = { ...current };
-  for (const key of Object.keys(edited) as (keyof T)[]) {
-    if (!same(opened[key], edited[key])) result[key] = edited[key];
-  }
-  return result;
+export function addData(mine: Data, theirs: Data): Data {
+  // A base with only what both sides have, as `mine` has it: then nothing looks deleted,
+  // and every difference looks like an edit by `theirs`.
+  const shared = <T extends { id: string }>(ours: readonly T[], others: readonly T[]) =>
+    ours.flatMap((item) => {
+      const other = others.find(({ id }) => id === item.id);
+      return other ? [[item, other] as const] : [];
+    });
+  const base: Data = {
+    version: 1,
+    people: shared(mine.people, theirs.people).map(([person, other]) => ({
+      ...person,
+      packIds: person.packIds.filter((id) => other.packIds.includes(id)),
+    })),
+    packs: shared(mine.packs, theirs.packs).map(([pack, other]) => ({
+      ...pack,
+      messages: shared(pack.messages, other.messages).map(([message]) => message),
+    })),
+  };
+  return mergeData(base, mine, theirs);
 }

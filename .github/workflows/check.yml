@@ -75,6 +75,9 @@ jobs:
         working-directory: desktop
       # Installers to try out, attached to the run. They are not signed.
       - run: npx tauri build
+      # Without a valid signature, even an anonymous one, macOS calls a downloaded app damaged.
+      - if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 desktop/target/release/bundle/macos/taTap.app
       - uses: actions/upload-artifact@v4
         with:
           name: tatap-${{ matrix.os }}

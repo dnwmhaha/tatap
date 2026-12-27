@@ -116,4 +116,30 @@ describe('data store', () => {
     expect(await store.getState().flush()).toBe(true);
     expect(items.get(DATA_KEY)).not.toContain('"work"');
   });
+
+  it("keeps an unsaved change when another tab saves, and that tab's change too", async () => {
+    const { items, storage } = memory();
+    let fail = false;
+    const tab = createDataStore({
+      ...storage,
+      setItem: (key, value) => (fail ? Promise.reject(new Error('full')) : storage.setItem(key, value)),
+    });
+    const other = createDataStore(storage);
+    await tab.getState().load();
+    await other.getState().load();
+    fail = true;
+    tab.getState().update((data) => removePack(data, 'work'));
+    await tab.getState().flush();
+    other.getState().update((data) => removePack(data, 'family'));
+    await other.getState().flush();
+
+    await tab.getState().load();
+    await tab.getState().flush();
+    expect(tab.getState().problem).toMatch(/could not be saved/);
+    fail = false;
+    expect(await tab.getState().flush()).toBe(true);
+    expect(tab.getState().problem).toBeNull();
+    expect(tab.getState().data.packs.map((p) => p.id)).toEqual(['everyday']);
+    expect(items.get(DATA_KEY)).not.toMatch(/"(work|family)"/);
+  });
 });

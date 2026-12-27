@@ -1,7 +1,7 @@
 import { createStore } from 'zustand/vanilla';
 
 import { initialData } from '@/core/curated';
-import { same } from '@/core/merge';
+import { mergeData, same } from '@/core/merge';
 import { dataSchema, type Data } from '@/core/model';
 
 export interface KeyValueStorage {
@@ -41,6 +41,8 @@ export function createDataStore(storage: KeyValueStorage) {
   let lastWrite: Promise<void> = Promise.resolve();
   let writes = 0;
   let saved = true;
+  /** What storage held when it was last read or written. */
+  let stored = initialData();
 
   return createStore<DataState>()((set, get) => ({
     status: 'loading',
@@ -61,14 +63,24 @@ export function createDataStore(storage: KeyValueStorage) {
         // Starting fresh must not look like the user deleted everything, or the next
         // sync would delete it on their other devices too.
         if ((raw === null || !data) && (await storage.getItem(SYNC_KEY))) await storage.setItem(SYNC_KEY, '');
+        // Keep the unreadable copy before anything can overwrite it.
+        if (!data) await storage.setItem(BACKUP_KEY, raw ?? '');
+
+        if (!saved) {
+          // Another browser tab saved while a change here could not be. Keep both.
+          const base = stored;
+          if (raw !== null && data) stored = data;
+          get().update((mine) => (raw !== null && data ? mergeData(base, mine, data) : mine));
+          return true;
+        }
         if (data) {
+          stored = data;
           // Keep the same object when nothing changed, so that nobody reacts to a reload.
           const current = get().data;
           set({ status: 'ready', data: same(data, current) ? current : data, problem: null });
           return true;
         }
-        // Keep the unreadable copy before anything can overwrite it.
-        await storage.setItem(BACKUP_KEY, raw ?? '');
+        stored = initialData();
         set({
           status: 'ready',
           data: initialData(),
@@ -90,6 +102,7 @@ export function createDataStore(storage: KeyValueStorage) {
         .then(() => storage.setItem(DATA_KEY, JSON.stringify(data)))
         .then(() => {
           saved = true;
+          stored = data;
           if (get().problem === SAVE_PROBLEM) set({ problem: null });
         })
         .catch(() => {

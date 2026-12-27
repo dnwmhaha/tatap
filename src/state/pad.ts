@@ -39,5 +39,5 @@ export async function pickMessage(person: Person, message: Message): Promise<voi
     openUrl,
     sendTap,
   });
-  dispatchPad({ type: 'finished', clientId: pad.attempt.clientId, result });
+  dispatchPad({ type: 'finished', clientId: pad.attempt.clientId, result, now: performance.now() });
 }

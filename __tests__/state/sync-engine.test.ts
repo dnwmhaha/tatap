@@ -4,7 +4,7 @@ import { initialData } from '@/core/curated';
 import { removePack, removePerson, savePerson } from '@/core/data';
 import type { Data, Person } from '@/core/model';
 import { createDataStore, DATA_KEY, type KeyValueStorage } from '@/state/data-store';
-import { OtherAccountError, syncOnce, type OtherAccountChoice, type Remote } from '@/state/sync-engine';
+import { forgetAccount, OtherAccountError, syncOnce, type OtherAccountChoice, type Remote } from '@/state/sync-engine';
 
 const person = (id: string, name = id): Person => ({
   id,
@@ -150,6 +150,28 @@ describe('syncOnce', () => {
       const { leo, device } = await shared();
       await device.sync(leo.remote, 'leo', signedIn, 'add');
       expect((leo.state.pad?.data as Data).people).toHaveLength(2);
+    });
+
+    it('adds without deleting what the new account has, even after a failed try', async () => {
+      const { leo, device } = await shared();
+      leo.state.pad = { revision: 1, data: savePerson(initialData(), { ...person('his'), packIds: ['work'] }) };
+      device.edit((data) => removePack(data, 'work'));
+      const offline: Remote = { ...leo.remote, load: () => Promise.reject(new Error('offline')) };
+      await expect(device.sync(offline, 'leo', signedIn, 'add')).rejects.toThrow('offline');
+      await device.sync(leo.remote, 'leo', signedIn, 'add');
+      const pad = leo.state.pad?.data as Data;
+      expect(pad.packs.map((p) => p.id)).toContain('work');
+      expect(pad.people.find((p) => p.id === 'his')?.packIds).toEqual(['work']);
+      expect(pad.people).toHaveLength(3);
+    });
+
+    it('still asks the next person after the new account is deleted instead', async () => {
+      const { leo, device } = await shared();
+      await expect(device.sync(leo.remote, 'leo')).rejects.toThrow(OtherAccountError);
+      await forgetAccount('leo', device.storage);
+      await expect(device.sync(server().remote, 'ann')).rejects.toThrow(OtherAccountError);
+      await forgetAccount('mina', device.storage);
+      await device.sync(server().remote, 'ann');
     });
 
     it('can replace it, and a failed first try does not wipe later edits', async () => {

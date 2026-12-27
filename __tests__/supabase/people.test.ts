@@ -10,8 +10,12 @@ const supabaseStubs = `
   create role anon; create role authenticated; create role service_role bypassrls;
   create schema auth;
   create table auth.users (id uuid primary key);
+  create table auth.sessions (id uuid primary key, user_id uuid references auth.users on delete cascade);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
+  -- In these tests each user has one session, with the same id as the user.
+  create function auth.jwt() returns jsonb language sql stable as
+    $$ select jsonb_build_object('sub', auth.uid(), 'session_id', auth.uid()) $$;
   grant usage on schema auth, public to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -59,6 +63,7 @@ afterAll(() => db.close());
 beforeEach(async () => {
   await db.exec('delete from auth.users');
   await db.query('insert into auth.users values ($1), ($2), ($3)', [mina, leo, eve]);
+  await db.exec('insert into auth.sessions select id, id from auth.users');
   await as(mina, `select save_profile('Mina', 'Mina')`);
   await as(leo, `select save_profile('leo', 'Leo')`);
   await as(eve, `select save_profile('eve', 'Eve')`);
@@ -229,6 +234,14 @@ describe('push', () => {
     const claim = () => as('service_role', 'select * from claim_tap_push($1)', [tapId]);
     expect(await claim()).toEqual([{ token: 'leo-phone', sender_name: 'Mina', body: 'On my way', emoji: '🏃' }]);
     expect(await claim()).toEqual([]);
+  });
+
+  it('stops for a device whose session is revoked', async () => {
+    await as(leo, `select register_push_token('lost-phone')`);
+    await as(mina, `select register_push_token('mina-phone')`);
+    await db.query('delete from auth.sessions where user_id = $1', [leo]);
+    expect((await db.query('select token from push_tokens')).rows).toEqual([{ token: 'mina-phone' }]);
+    await expect(as(leo, `select register_push_token('lost-phone')`)).rejects.toThrow(/foreign key/);
   });
 
   it('follows the device to whoever signed in last', async () => {

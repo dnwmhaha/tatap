@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { curatedPacks, initialData } from '@/core/curated';
 import { removeMessage, removePack, removePerson, saveMessage, savePack, savePerson } from '@/core/data';
-import { applyEdits, mergeData, same } from '@/core/merge';
+import { addData, mergeData, mergePerson, same } from '@/core/merge';
 import type { Data, Pack, Person } from '@/core/model';
 
 const person = (id: string, over: Partial<Person> = {}): Person => ({
@@ -72,10 +72,22 @@ describe('mergeData', () => {
     expect(order(mergeData(withPack(b), withPack(m), withPack(t)))).toBe(expected);
   });
 
-  it('keeps one tile for someone added separately on two devices', () => {
-    const route = { channel: 'email', email: 'x@y.co' } as const;
-    const merged = mergeData(base, savePerson(base, person('m', { route })), savePerson(base, person('t', { route })));
-    expect(merged.people.map((p) => p.id)).toEqual(['a', 'b', 't']);
+  describe('someone added separately on two devices', () => {
+    const add = (mine: Partial<Person>, theirs: Partial<Person>) =>
+      mergeData(base, savePerson(base, person('m', mine)), savePerson(base, person('t', theirs)))
+        .people.map((p) => p.id)
+        .slice(2);
+    const landline = { channel: 'sms', phone: '+442079460000' } as const;
+    const friend = { channel: 'tatap', userId: '00000000-0000-4000-8000-000000000001', handle: 'ana' } as const;
+
+    it('becomes one tile', () => {
+      expect(add({ name: 'Mum', route: landline }, { name: 'mum ', route: landline })).toEqual(['t']);
+      expect(add({ name: 'Mum', route: friend }, { name: 'Ana', route: { ...friend, handle: 'ana2' } })).toEqual(['t']);
+    });
+
+    it('stays two people when they only share a phone', () => {
+      expect(add({ name: 'Dad', route: landline }, { name: 'Mum', route: landline }).sort()).toEqual(['m', 't']);
+    });
   });
 
   it("lets a customised starter pack win over another device's untouched copy", () => {
@@ -111,13 +123,33 @@ describe('same', () => {
   });
 });
 
-describe('applyEdits', () => {
+describe('mergePerson for a form', () => {
   it("saves the form's changes without undoing a sync that happened meanwhile", () => {
-    const opened = { id: 'a', name: 'Mina', phone: '1' };
-    expect(applyEdits(opened, { ...opened, name: 'Min' }, { ...opened, phone: '2' })).toEqual({
-      id: 'a',
-      name: 'Min',
-      phone: '2',
-    });
+    const opened = person('a');
+    const form = { ...opened, name: 'Ana', packIds: ['everyday', 'work'] };
+    const synced = { ...opened, color: 'coral' as const, packIds: ['everyday', 'care'] };
+    const saved = mergePerson(opened, form, synced);
+    expect(saved).toMatchObject({ name: 'Ana', color: 'coral' });
+    expect([...saved.packIds].sort()).toEqual(['care', 'everyday', 'work']);
+  });
+});
+
+describe('addData', () => {
+  it('adds without deleting or changing anything in the other account', () => {
+    const everyday = initialData().packs.find((p) => p.id === 'everyday')!;
+    const theirs = savePerson(initialData(), person('leo', { packIds: ['work'] }));
+    const trimmed = { ...removeMessage(everyday, everyday.messages[0]!.id), name: 'Mine' };
+    const mine = savePerson(savePack(removePack(initialData(), 'work'), trimmed), person('mina'));
+    const result = addData(mine, theirs);
+    expect(result.people.map((p) => p.id).sort()).toEqual(['leo', 'mina']);
+    expect(result.people.find((p) => p.id === 'leo')).toEqual(theirs.people[0]);
+    expect(result.packs).toEqual(theirs.packs);
+  });
+
+  it('brings along packs and messages the other account lacks', () => {
+    const extra = saveMessage(initialData().packs[0]!, { id: 'x', text: 'Extra', emoji: null });
+    const result = addData(savePack(savePack(initialData(), extra), pack('ab')), initialData());
+    expect(result.packs.map((p) => p.id)).toContain('p');
+    expect(result.packs[0]!.messages.map((m) => m.id)).toContain('x');
   });
 });

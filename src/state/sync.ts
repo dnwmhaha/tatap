@@ -4,8 +4,7 @@ import { create } from 'zustand';
 import { loadPad, savePad } from '@/backend/api';
 
 import { dataStore } from './data';
-import { SYNC_KEY } from './data-store';
-import { OtherAccountError, syncOnce, type OtherAccountChoice } from './sync-engine';
+import { forgetAccount, OtherAccountError, syncOnce, type OtherAccountChoice } from './sync-engine';
 
 const AFTER_EDIT_MS = 1_000;
 const RETRY_MS = 30_000;
@@ -95,7 +94,4 @@ export function startSync(id: string): () => void {
   };
 }
 
-/** After deleting an account: what is on this device now belongs to no account. */
-export async function forgetSync(): Promise<void> {
-  await AsyncStorage.removeItem(SYNC_KEY);
-}
+export const forgetSync = (id: string): Promise<void> => forgetAccount(id, AsyncStorage);

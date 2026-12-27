@@ -2,4 +2,5 @@
 export const pushSupported = false;
 export const enablePush = async (_options: { ask: boolean }): Promise<boolean> => false;
 export const disablePush = async (): Promise<void> => undefined;
+export const forgetPush = async (): Promise<void> => undefined;
 export const useOpenedNotification = (_open: () => void): void => undefined;

@@ -15,6 +15,7 @@ const fail = (clientId: string, unconfirmed: boolean): PadEvent => ({
   type: 'finished',
   clientId,
   result: { status: 'failed', reason: 'Why', unconfirmed },
+  now: 4000,
 });
 const clientId = (pad: Pad) => (pad.step === 'sending' ? pad.attempt.clientId : null);
 
@@ -39,6 +40,12 @@ describe('padReducer', () => {
     expect(run([pick('yes', 'c1', 4900 + ARM_GUARD_MS)], moved).step).toBe('sending');
   });
 
+  it('guards again when a failure pushes the messages down', () => {
+    const failed = run([pickMina, pick('no', 'c1', 2000), fail('c1', false)]);
+    expect(run([pick('yes', 'c2', 4100)], failed).step).toBe('what');
+    expect(run([pick('yes', 'c2', 4000 + ARM_GUARD_MS)], failed).step).toBe('sending');
+  });
+
   it('ignores further taps while sending, so one tap is one message', () => {
     const sending = run([pickMina, pick('yes', 'c1')]);
     expect(run([pick('yes', 'c2'), pick('no', 'c3'), { type: 'back' }, pickMina], sending)).toBe(sending);
@@ -46,7 +53,7 @@ describe('padReducer', () => {
 
   it('returns to people with a notice that says what really happened', () => {
     for (const status of ['sent', 'handed-off'] as const) {
-      const pad = run([pickMina, pick('yes', 'c1'), { type: 'finished', clientId: 'c1', result: { status } }]);
+      const pad = run([pickMina, pick('yes', 'c1'), { type: 'finished', clientId: 'c1', result: { status }, now: 6000 }]);
       expect(pad).toEqual({ step: 'who', notice: { personId: 'mina', status }, unconfirmed: [] });
       expect(run([{ type: 'clear-notice' }], pad)).toEqual(initialPad);
     }
@@ -72,7 +79,7 @@ describe('padReducer', () => {
     });
 
     it('forgets it once confirmed, or once a repeat is more likely a new message', () => {
-      const sent: PadEvent = { type: 'finished', clientId: 'c1', result: { status: 'sent' } };
+      const sent: PadEvent = { type: 'finished', clientId: 'c1', result: { status: 'sent' }, now: 6000 };
       expect(clientId(run([pick('yes', 'c2'), sent, pickMina, pick('yes', 'c3')], lost))).toBe('c3');
       expect(clientId(run([pick('yes', 'c2', 5000 + RETRY_WINDOW_MS)], lost))).toBe('c2');
     });
@@ -89,7 +96,7 @@ describe('padReducer', () => {
 
   it('ignores a result for a send that is no longer current', () => {
     const sending = run([pickMina, pick('yes', 'c1')]);
-    const late: PadEvent = { type: 'finished', clientId: 'old', result: { status: 'sent' } };
+    const late: PadEvent = { type: 'finished', clientId: 'old', result: { status: 'sent' }, now: 6000 };
     expect(run([late], sending)).toBe(sending);
   });
 });

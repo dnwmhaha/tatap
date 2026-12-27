@@ -32,7 +32,7 @@ export interface Failure {
 export type PadEvent =
   | { type: 'pick-person'; personId: string; now: number }
   | { type: 'pick-message'; messageId: string; content: string; newClientId: string; now: number }
-  | { type: 'finished'; clientId: string; result: SendResult }
+  | { type: 'finished'; clientId: string; result: SendResult; now: number }
   /** The messages on screen moved or changed, for example because another device synced. */
   | { type: 'messages-changed'; now: number }
   | { type: 'back' }
@@ -94,7 +94,8 @@ export function padReducer(pad: Pad, event: PadEvent): Pad {
       return {
         step: 'what',
         personId: attempt.personId,
-        armedAt: Number.NEGATIVE_INFINITY,
+        // The failure appears above the messages and pushes them down.
+        armedAt: event.now,
         failure: { reason: result.reason, unconfirmed: result.unconfirmed },
         unconfirmed: result.unconfirmed ? [...others, attempt] : others,
       };

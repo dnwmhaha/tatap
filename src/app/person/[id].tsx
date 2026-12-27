@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { parseEmail, parsePhone } from '@/core/address';
 import { nextColor, personColorNames, personColors } from '@/core/colors';
 import { removePerson, savePerson } from '@/core/data';
-import { applyEdits } from '@/core/merge';
+import { mergePerson } from '@/core/merge';
 import { MAX_NAME_LENGTH, type Person, type Route } from '@/core/model';
 import { useAccount } from '@/state/account';
 import { updateData, useData } from '@/state/data';
@@ -88,7 +88,7 @@ function PersonForm({ person }: { person: Person | undefined }) {
     const edited: Person = { id: opened?.id ?? randomUUID(), name: name.trim(), color, route, packIds };
     updateData((data) => {
       const current = data.people.find((other) => other.id === edited.id);
-      return savePerson(data, opened && current ? applyEdits(opened, edited, current) : edited);
+      return savePerson(data, opened && current ? mergePerson(opened, edited, current) : edited);
     });
     router.back();
   }

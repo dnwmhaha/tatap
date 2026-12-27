@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { initialData } from '@/core/curated';
-import { mergeData, same } from '@/core/merge';
+import { addData, mergeData, same } from '@/core/merge';
 import { dataSchema, type Data } from '@/core/model';
 
 import { SYNC_KEY, type DataStore, type KeyValueStorage } from './data-store';
@@ -67,12 +67,16 @@ export async function syncOnce(
     await storage.setItem(SYNC_KEY, JSON.stringify({ userId, base } satisfies SyncState));
   }
 
+  let adding = false;
   if (saved && saved.userId !== userId) {
     // Never mix or discard someone's people without asking.
     if (!otherAccount) throw new OtherAccountError();
-    if (otherAccount === 'replace') store.getState().update(() => initialData());
-    // Settle this before going online, so that it cannot run twice and wipe new edits.
-    await keep(base);
+    if (otherAccount === 'replace') {
+      store.getState().update(() => initialData());
+      // Settle this before going online, so that it cannot run twice and wipe new edits.
+      await keep(base);
+    }
+    adding = otherAccount === 'add';
   }
 
   for (let attempt = 0; attempt < MAX_CONFLICTS; attempt++) {
@@ -84,7 +88,9 @@ export async function syncOnce(
       const theirs = dataSchema.safeParse(pad.data);
       // Saving now would erase what a newer version of the app stored.
       if (!theirs.success) throw new Error('Update taTap on this device to keep syncing.');
-      merged = mergeData(base, store.getState().data, theirs.data);
+      const mine = store.getState().data;
+      merged = adding ? addData(mine, theirs.data) : mergeData(base, mine, theirs.data);
+      adding = false;
       if (!same(merged, store.getState().data)) store.getState().update(() => merged);
       await keep(theirs.data);
       if (same(merged, theirs.data)) return;
@@ -99,4 +105,10 @@ export async function syncOnce(
     }
   }
   throw new Error('Another device keeps changing your pad. taTap will try again shortly.');
+}
+
+/** After deleting an account: what it left on this device now belongs to no account. */
+export async function forgetAccount(userId: string, storage: KeyValueStorage): Promise<void> {
+  // The device may still hold someone else's people. They must stay marked as theirs.
+  if ((await readState(storage))?.userId === userId) await storage.setItem(SYNC_KEY, '');
 }

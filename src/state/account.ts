@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 import * as api from '@/backend/api';
 import { hasStoredSession, supabase } from '@/backend/client';
-import { disablePush, enablePush } from '@/backend/push';
+import { disablePush, enablePush, forgetPush } from '@/backend/push';
 import { newTaps, type Friend, type Profile, type ReceivedTap } from '@/backend/rows';
 import { notifyDesktop } from '@/desktop/bridge';
 
@@ -30,10 +30,13 @@ export const useAccount = create<Account>(() => ({
   phase: supabase ? 'loading' : 'unavailable',
 }));
 
+const RETRY_MS = 30_000;
 let latestRefresh = 0;
+let retry: ReturnType<typeof setTimeout> | undefined;
 
 export async function refreshAccount(): Promise<void> {
   const { userId } = useAccount.getState();
+  clearTimeout(retry);
   if (!userId) return;
   // Refreshes can overlap. Only the one that started last has the newest data.
   const refresh = ++latestRefresh;
@@ -55,6 +58,8 @@ export async function refreshAccount(): Promise<void> {
   } catch (error) {
     if (outdated()) return;
     useAccount.setState({ problem: error instanceof Error ? error.message : 'Could not load your account.' });
+    // A tap may be waiting, and nothing else would look for it while the app stays open.
+    retry = setTimeout(() => void refreshAccount(), RETRY_MS);
   }
 }
 
@@ -80,6 +85,8 @@ export function startAccount(): () => void {
     stopListening = () => {};
     useAccount.setState({ ...signedOut, userId, phase: userId ? 'signed-in' : 'signed-out' });
     if (!userId) {
+      // Without a session the server cannot be asked to stop notifying this phone.
+      if (event === 'SIGNED_OUT') forgetPush().catch(() => undefined);
       if (event === 'INITIAL_SESSION') void noteIfOffline();
       return;
     }
@@ -121,8 +128,9 @@ export async function signOut(): Promise<void> {
 }
 
 export async function deleteAccount(): Promise<void> {
+  const { userId } = useAccount.getState();
   await api.deleteAccount();
-  await forgetSync();
+  if (userId) await forgetSync(userId);
 }
 
 export async function markInboxRead(): Promise<void> {

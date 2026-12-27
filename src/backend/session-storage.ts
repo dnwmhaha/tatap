@@ -7,6 +7,7 @@ import { desktopSession } from '@/desktop/bridge';
 export const useSessionProblem = create<string | null>(() => null);
 
 const memory = new Map<string, string>();
+let changes = 0;
 
 /** The desktop app encrypts the session with a key from the system keychain. */
 const desktopStorage = desktopSession && {
@@ -14,7 +15,14 @@ const desktopStorage = desktopSession && {
     const known = memory.get(key);
     if (known !== undefined) return known;
     try {
-      return await desktopSession!.get();
+      const before = changes;
+      const stored = await desktopSession!.get();
+      // Signing in or out while this was reading makes it out of date.
+      if (changes !== before) return memory.get(key) ?? null;
+      // Supabase asks on every request. Asking the keychain each time could prompt each time.
+      if (stored !== null) memory.set(key, stored);
+      useSessionProblem.setState(null, true);
+      return stored;
     } catch {
       useSessionProblem.setState(
         'taTap could not open this computer’s keychain, so it cannot tell whether you are signed in. ' +
@@ -25,6 +33,7 @@ const desktopStorage = desktopSession && {
     }
   },
   async setItem(key: string, value: string): Promise<void> {
+    changes += 1;
     memory.set(key, value);
     try {
       await desktopSession!.set(value);
@@ -37,6 +46,7 @@ const desktopStorage = desktopSession && {
     }
   },
   async removeItem(key: string): Promise<void> {
+    changes += 1;
     memory.delete(key);
     await desktopSession!.remove();
   },

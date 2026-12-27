@@ -88,6 +88,7 @@ the same field, the one that syncs last wins. An item deleted on one device but 
 - The last-seen pad is written after the data it describes. If the app stops in between, the next sync repeats work
   instead of mistaking missing data for deletions.
 - If a different account signs in on a device, syncing pauses until the user chooses to add or replace what is there.
+  Adding never deletes or changes anything the account already has.
 - If a device's data is lost or unreadable, the next sync restores it from the server.
 - If you change the shape of `dataSchema`, raise its `version`. Older apps then stop syncing and ask for an update,
   instead of dropping the fields they do not know.

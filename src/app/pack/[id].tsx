@@ -3,7 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { moveMessage, removeMessage, removePack, saveMessage, savePack } from '@/core/data';
-import { applyEdits } from '@/core/merge';
+import { mergeMessage } from '@/core/merge';
 import { MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH, messageLine, type Message, type Pack } from '@/core/model';
 import { updateData, useData } from '@/state/data';
 import { confirm } from '@/ui/confirm';
@@ -58,7 +58,7 @@ function PackEditor({ pack }: { pack: Pack }) {
                 onSave={(saved) => {
                   change((current) => {
                     const stored = current.messages.find(({ id }) => id === saved.id);
-                    return saveMessage(current, stored ? applyEdits(editing, saved, stored) : saved);
+                    return saveMessage(current, stored ? mergeMessage(editing, saved, stored) : saved);
                   });
                   setEditing(null);
                 }}
