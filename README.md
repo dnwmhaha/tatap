@@ -55,9 +55,10 @@ In-app taps and syncing between devices need a [Supabase](https://supabase.com) 
    ```
 
 2. In the dashboard, under Authentication, put `{{ .Token }}` in both the **Magic Link** and **Confirm signup** email
-   templates, and set the code length to 6. taTap signs people in with a typed code.
-   [`supabase/templates/code.html`](supabase/templates/code.html) is ready to paste. For more than a handful of
-   users, also set up your own SMTP server, because the built-in one is heavily rate limited.
+   templates. taTap signs people in with a typed code.
+   [`supabase/templates/code.html`](supabase/templates/code.html) is ready to paste. Before anyone outside your Supabase
+   organization can sign in, also set up your own SMTP server: the built-in one emails only its members, and only a few
+   times an hour.
 3. Copy `.env.example` to `.env`, fill in the project URL and **publishable** key, and restart `npm start`.
 
 ### Push notifications
