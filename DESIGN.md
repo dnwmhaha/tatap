@@ -79,7 +79,7 @@ The signature is the second tap. The tile you tapped turns into a green check, t
 
 ## Colors
 
-- **Shell** (navy) is the bar at the top in both modes, and the whole page before there is anything to list.
+- **Shell** (navy) is the tab bar and the headers in both modes, and the whole page before there is anything to list.
 - **Coral** is the logo and anything waiting for you. White on it is only 3.2:1, so words on coral are navy, and coral
   words on a light page use `coral-text`.
 - **Sent** (green) means one thing: taTap's server has the message. Handing over to another app never uses it.
@@ -93,7 +93,7 @@ only. The fonts are bundled, because the desktop app's content security policy b
 
 ## Layout
 
-- Four tabs across the top, 720 px at most for content.
+- Four tabs along the bottom, in reach of a thumb. The original design had them on top. Content is 720 px wide at most.
 - People are full-width rows. Messages are tiles in two to six columns, depending on width.
 - A message over 40 characters gets a row of its own. Messages are never cut short, because the tap sends them.
 
@@ -108,7 +108,7 @@ the sender.
 
 ## Components
 
-- `PersonRow` and `MessageStrip`: the pad. `TopTabs`: navigation. `Hero`: the navy page with the logo.
+- `PersonRow` and `MessageStrip`: the pad. `TabBar`: navigation. `Hero`: the navy page with the logo.
 - `Rows` and `Row`: every other list. `Field`: an underlined input with its label above and its error below.
 - `Icon`: Material Icons as SVG. Emoji only appear inside messages.
 
