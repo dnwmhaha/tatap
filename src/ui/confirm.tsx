@@ -1,8 +1,8 @@
-import { Alert, Modal, Platform, StyleSheet, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { create } from 'zustand';
 
-import { Button, Txt } from './kit';
-import { useTheme } from './theme';
+import { Txt } from './kit';
+import { font, useTheme } from './theme';
 
 interface Question {
   title: string;
@@ -37,13 +37,18 @@ export function ConfirmHost() {
     <Modal transparent visible onRequestClose={close}>
       <View style={styles.backdrop}>
         <View style={[styles.dialog, { backgroundColor: theme.surface }]}>
-          <Txt variant="label">{question.title}</Txt>
-          <Txt>{question.detail}</Txt>
-          <View style={styles.actions}>
-            <Button label="Cancel" onPress={close} />
-            <Button
-              kind="danger"
+          <View style={styles.words}>
+            <Txt variant="label" accessibilityRole="header">
+              {question.title}
+            </Txt>
+            <Txt>{question.detail}</Txt>
+          </View>
+          <View style={[styles.actions, { borderColor: theme.line }]}>
+            <Action label="Cancel" color={theme.text} onPress={close} />
+            <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: theme.line }} />
+            <Action
               label={question.action}
+              color={theme.danger}
               onPress={() => {
                 close();
                 question.onConfirm();
@@ -56,8 +61,24 @@ export function ConfirmHost() {
   );
 }
 
+function Action({ label, color, onPress }: { label: string; color: string; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.action, pressed && { backgroundColor: theme.pressed }]}
+    >
+      <Text style={[styles.actionText, { color }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(10, 14, 20, 0.6)' },
-  dialog: { width: '100%', maxWidth: 420, alignSelf: 'center', borderRadius: 18, padding: 20, gap: 12 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 8 },
+  backdrop: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0, 0, 0, 0.65)' },
+  dialog: { width: '100%', maxWidth: 420, alignSelf: 'center', borderRadius: 10, overflow: 'hidden' },
+  words: { padding: 24, gap: 8 },
+  actions: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
+  action: { flex: 1, minHeight: 56, padding: 8, alignItems: 'center', justifyContent: 'center' },
+  actionText: { fontFamily: font.medium, fontSize: 17, textAlign: 'center' },
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import * as api from '@/backend/api';
 import { pushSupported } from '@/backend/push';
@@ -14,8 +14,10 @@ import { MAX_NAME_LENGTH } from '@/core/model';
 import { deleteAccount, refreshAccount, signOut, turnOnPush, useAccount } from '@/state/account';
 import { updateData, useData } from '@/state/data';
 import { chooseForOtherAccount, useSync } from '@/state/sync';
+import { Avatar } from '@/ui/avatar';
 import { confirm } from '@/ui/confirm';
-import { Button, Card, Field, Offline, Page, Problem, Section, Txt, Wrap } from '@/ui/kit';
+import { Hero } from '@/ui/hero';
+import { Button, Field, IconButton, Offline, Page, Problem, Row, Rows, Section, Txt, Wrap } from '@/ui/kit';
 import { useTask } from '@/ui/use-task';
 
 export default function FriendsScreen() {
@@ -24,24 +26,22 @@ export default function FriendsScreen() {
   const mustChoose = useSync((state) => state.mustChoose);
   useFocusEffect(useCallback(() => void refreshAccount(), []));
 
+  if (phase === 'unavailable') {
+    return (
+      <Hero title="In-app taps are not set up">
+        <Txt>
+          This build has no taTap server. You can still send by SMS, WhatsApp and email. The README explains how to
+          connect one.
+        </Txt>
+        <Button label="Add a person" onPress={() => router.push('/person/new')} />
+      </Hero>
+    );
+  }
+  if (phase === 'signed-out') return <SignIn />;
   return (
     <Page>
-      {phase === 'unavailable' ? (
-        <>
-          <Txt variant="title">In-app taps are not set up</Txt>
-          <Txt>
-            This build has no taTap server. You can still send by SMS, WhatsApp and email. The README explains how to
-            connect one.
-          </Txt>
-          <Button label="Add a person" onPress={() => router.replace('/person/new')} />
-        </>
-      ) : phase === 'offline' ? (
+      {phase === 'offline' ? (
         <Offline />
-      ) : phase === 'signed-out' ? (
-        <>
-          <KeychainProblem />
-          <SignIn />
-        </>
       ) : !loaded ? (
         <>
           {problem ? <Problem>{problem}</Problem> : <Txt variant="muted">Loading…</Txt>}
@@ -79,7 +79,8 @@ function SignIn() {
 
   if (!sentTo) {
     return (
-      <Section title="Tap friends, and sync your devices">
+      <Hero title="Tap friends, and sync your devices">
+        <KeychainProblem />
         <Txt>
           Sign in to send straight to other taTap users, and to keep your people and messages the same on your phone and
           computer. Their names, numbers and email addresses are then stored on taTap’s server.
@@ -96,16 +97,17 @@ function SignIn() {
         />
         <Problem>{error}</Problem>
         <Button
-          kind="primary"
+          kind="brand"
           label={busy ? 'Sending code…' : 'Email me a code'}
           disabled={busy || !validEmail}
           onPress={() => validEmail && void sendCode(validEmail)}
         />
-      </Section>
+      </Hero>
     );
   }
   return (
-    <Section title="Enter your code">
+    <Hero title="Enter your code">
+      <KeychainProblem />
       <Txt>We sent it to {sentTo}.</Txt>
       <Field
         label="Code"
@@ -117,7 +119,7 @@ function SignIn() {
       />
       <Problem>{error}</Problem>
       <Button
-        kind="primary"
+        kind="brand"
         label={busy ? 'Checking…' : 'Sign in'}
         disabled={busy || !code.trim()}
         onPress={() => void run(() => api.verifyCode(sentTo, code.trim()))}
@@ -126,7 +128,7 @@ function SignIn() {
         <Button label="Send a new code" disabled={busy} onPress={() => void sendCode(sentTo)} />
         <Button label="Use another email" disabled={busy} onPress={() => setSentTo(null)} />
       </Wrap>
-    </Section>
+    </Hero>
   );
 }
 
@@ -224,9 +226,11 @@ function FriendList() {
       </Section>
       {friends.length > 0 ? (
         <Section title="Friends and requests">
-          {friends.map((friend) => (
-            <FriendCard key={friend.userId} friend={friend} />
-          ))}
+          <Rows>
+            {friends.map((friend) => (
+              <FriendRow key={friend.userId} friend={friend} />
+            ))}
+          </Rows>
         </Section>
       ) : null}
     </>
@@ -246,11 +250,12 @@ const removeText: Record<Friend['state'], string> = {
   blocked: 'Unblock',
 };
 
-function FriendCard({ friend }: { friend: Friend }) {
+function FriendRow({ friend }: { friend: Friend }) {
   const { people } = useData();
   const { busy, error, run } = useTask();
+  const [more, setMore] = useState(false);
   const { state, userId, displayName: name } = friend;
-  const onPad = people.some(({ route }) => route.channel === 'tatap' && route.userId === userId);
+  const person = people.find(({ route }) => route.channel === 'tatap' && route.userId === userId);
 
   const act = (action: () => Promise<unknown>) =>
     void run(async () => {
@@ -258,62 +263,78 @@ function FriendCard({ friend }: { friend: Friend }) {
       await refreshAccount();
     });
 
+  function remove() {
+    const removal = () => act(() => (state === 'blocked' ? api.unblockUser(userId) : api.removeConnection(userId)));
+    if (state !== 'friend') return removal();
+    confirm(`Disconnect from ${name}?`, 'Neither of you can tap the other until you reconnect.', 'Disconnect', removal);
+  }
+
+  const main =
+    state === 'incoming' ? (
+      <Button
+        kind="primary"
+        label="Accept"
+        accessibilityLabel={`Accept ${name}`}
+        disabled={busy}
+        onPress={() =>
+          act(async () => {
+            await api.acceptConnection(userId);
+            addToPad(friend);
+          })
+        }
+      />
+    ) : state === 'friend' && !person ? (
+      <Button label="Add to pad" accessibilityLabel={`Add ${name} to your pad`} onPress={() => addToPad(friend)} />
+    ) : null;
+
   return (
-    <Card>
-      <Txt variant="label">{name}</Txt>
-      <Txt variant="muted">
-        @{friend.handle}, {stateText[state].toLowerCase()}
-      </Txt>
-      <Problem>{error}</Problem>
-      <Wrap>
-        {state === 'incoming' ? (
-          <Button
-            kind="primary"
-            label="Accept"
-            accessibilityLabel={`Accept ${name}`}
-            disabled={busy}
-            onPress={() =>
-              act(async () => {
-                await api.acceptConnection(userId);
-                addToPad(friend);
-              })
-            }
-          />
-        ) : null}
-        {state === 'friend' && !onPad ? (
-          <Button
-            kind="primary"
-            label="Add to pad"
-            accessibilityLabel={`Add ${name} to your pad`}
-            onPress={() => addToPad(friend)}
-          />
-        ) : null}
-        <Button
-          label={removeText[state]}
-          accessibilityLabel={`${removeText[state]} ${name}`}
-          disabled={busy}
-          onPress={() => {
-            const remove = () =>
-              act(() => (state === 'blocked' ? api.unblockUser(userId) : api.removeConnection(userId)));
-            if (state !== 'friend') return remove();
-            confirm(`Disconnect from ${name}?`, 'Neither of you can tap the other until you reconnect.', 'Disconnect', remove);
-          }}
+    <View>
+      <Row style={more && styles.openRow}>
+        <Avatar name={name} color={person?.color ?? null} size={44} />
+        <View style={styles.words}>
+          <Txt numberOfLines={2}>{name}</Txt>
+          <Txt variant="muted">
+            @{friend.handle}, {stateText[state].toLowerCase()}
+          </Txt>
+        </View>
+        {main}
+        <IconButton
+          icon="more"
+          label={`More for ${name}`}
+          expanded={more}
+          onPress={() => setMore((shown) => !shown)}
         />
-        {state === 'friend' || state === 'incoming' ? (
-          <Button
-            kind="danger"
-            label="Block"
-            accessibilityLabel={`Block ${name}`}
-            disabled={busy}
-            onPress={() =>
-              confirm(`Block ${name}?`, 'They can no longer tap you or ask to connect. They are not told.', 'Block', () =>
-                act(() => api.blockUser(userId)),
-              )
-            }
-          />
-        ) : null}
-      </Wrap>
-    </Card>
+      </Row>
+      {more || error ? (
+        <Row style={styles.actions}>
+          <Problem>{error}</Problem>
+          <Wrap>
+            <Button
+              label={removeText[state]}
+              accessibilityLabel={`${removeText[state]} ${name}`}
+              disabled={busy}
+              onPress={remove}
+            />
+            {state === 'friend' || state === 'incoming' ? (
+              <Button
+                kind="danger"
+                label="Block"
+                accessibilityLabel={`Block ${name}`}
+                disabled={busy}
+                onPress={() =>
+                  confirm(
+                    `Block ${name}?`,
+                    'They can no longer tap you or ask to connect. They are not told.',
+                    'Block',
+                    () => act(() => api.blockUser(userId)),
+                  )
+                }
+              />
+            ) : null}
+          </Wrap>
+        </Row>
+      ) : null}
+    </View>
   );
 }
 
@@ -360,7 +381,7 @@ function SyncStatus() {
       <Problem>{problem}</Problem>
       <Problem>{sessionProblem}</Problem>
       {mustChoose ? (
-        <Card>
+        <>
           <Txt variant="label">This device has another account’s people</Txt>
           <Txt>Syncing is paused until you choose what happens to the people and packs on this device.</Txt>
           <Wrap>
@@ -378,7 +399,7 @@ function SyncStatus() {
               }
             />
           </Wrap>
-        </Card>
+        </>
       ) : null}
     </Section>
   );
@@ -416,3 +437,9 @@ function AccountActions() {
     </Section>
   );
 }
+
+const styles = StyleSheet.create({
+  words: { flex: 1 },
+  openRow: { borderBottomWidth: 0 },
+  actions: { flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 56, paddingBottom: 16 },
+});

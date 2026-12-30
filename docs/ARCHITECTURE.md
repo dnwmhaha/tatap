@@ -7,7 +7,7 @@
 | `src/core/` | Pure TypeScript: the data model, the two-tap state machine, and how each channel sends. No React, no network. |
 | `src/state/` | What the app remembers: on-device data, the pad, the signed-in account. |
 | `src/backend/` | The only code that talks to Supabase or push services. |
-| `src/ui/`, `src/app/` | Components, and one file per screen (Expo Router). |
+| `src/ui/`, `src/app/` | Components, and one file per screen (Expo Router). [DESIGN.md](../DESIGN.md) covers how they look. |
 | `src/desktop/` | The bridge to the Rust shell. Does nothing on phones and in browsers. |
 | `desktop/` | The Rust shell: tray, shortcut, notifications, encrypted session, opening other apps. |
 | `supabase/` | Schema, access rules, and the `send-tap` Edge Function. |
@@ -19,8 +19,9 @@ sync. Without an account, nothing leaves the device until you send it.
 
 `padReducer` in `src/core/pad.ts` decides what a tap means. It is deterministic: time and ids are passed in.
 
-- For 350 ms after a person is picked, message taps are ignored. The messages appear where the people were, so a
-  double-tap would otherwise send something by accident.
+- For 350 ms after a person is picked, message taps are ignored. The messages open under that person, where other people
+  were, so a double-tap would otherwise send something by accident. The guard starts again when the messages move, for
+  example when the list scrolls to show them.
 - While a send is in progress, all other taps are ignored.
 - When no reply comes back, the app says the message may not have been sent. Sending the same words to the same person
   within 10 minutes reuses the client id, and the server stores each client id once, so the retry never arrives twice.

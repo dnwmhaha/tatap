@@ -54,7 +54,7 @@ describe('padReducer', () => {
   it('returns to people with a notice that says what really happened', () => {
     for (const status of ['sent', 'handed-off'] as const) {
       const pad = run([pickMina, pick('yes', 'c1'), { type: 'finished', clientId: 'c1', result: { status }, now: 6000 }]);
-      expect(pad).toEqual({ step: 'who', notice: { personId: 'mina', status }, unconfirmed: [] });
+      expect(pad).toEqual({ step: 'who', notice: { personId: 'mina', messageId: 'yes', status }, unconfirmed: [] });
       expect(run([{ type: 'clear-notice' }], pad)).toEqual(initialPad);
     }
   });

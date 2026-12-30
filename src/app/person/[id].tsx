@@ -1,19 +1,21 @@
 import { randomUUID } from 'expo-crypto';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { parseEmail, parsePhone } from '@/core/address';
-import { nextColor, personColorNames, personColors } from '@/core/colors';
+import { ink, nextColor, personColorNames, personColors } from '@/core/colors';
 import { removePerson, savePerson } from '@/core/data';
 import { mergePerson } from '@/core/merge';
 import { MAX_NAME_LENGTH, type Person, type Route } from '@/core/model';
 import { useAccount } from '@/state/account';
 import { updateData, useData } from '@/state/data';
 import { dispatchPad } from '@/state/pad';
+import { Avatar } from '@/ui/avatar';
 import { confirm } from '@/ui/confirm';
-import { Button, Choice, Field, Page, Problem, Section, Txt, Wrap } from '@/ui/kit';
-import { useTheme } from '@/ui/theme';
+import { Icon } from '@/ui/icon';
+import { Button, Choice, Field, Page, Section, Txt, Wrap } from '@/ui/kit';
+import { brand, font, useTheme } from '@/ui/theme';
 
 const typedChannels = [
   { channel: 'sms', label: 'SMS' },
@@ -73,18 +75,24 @@ function PersonForm({ person }: { person: Person | undefined }) {
   );
   const [address, setAddress] = useState(person ? addressOf(person.route) : '');
   const [packIds, setPackIds] = useState(person?.packIds ?? packs.slice(0, 1).map((pack) => pack.id));
-  const [problem, setProblem] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [addressError, setAddressError] = useState<string | null>(null);
 
-  /** Editing a field clears the last complaint about it. */
-  const edit = (set: (value: string) => void) => (value: string) => {
-    setProblem(null);
-    set(value);
-  };
+  // Editing a field clears the last complaint about it.
+  function editName(value: string) {
+    setNameError(null);
+    setName(value);
+  }
+  function editAddress(value: string) {
+    setAddressError(null);
+    setAddress(value);
+  }
 
   function save() {
-    if (!name.trim()) return setProblem('Enter a name.');
     const route = friendRoute ?? parseRoute(channel, address);
-    if (typeof route === 'string') return setProblem(route);
+    setNameError(name.trim() ? null : 'Enter a name.');
+    setAddressError(typeof route === 'string' ? route : null);
+    if (!name.trim() || typeof route === 'string') return;
     const edited: Person = { id: opened?.id ?? randomUUID(), name: name.trim(), color, route, packIds };
     updateData((data) => {
       const current = data.people.find((other) => other.id === edited.id);
@@ -106,9 +114,25 @@ function PersonForm({ person }: { person: Person | undefined }) {
 
   return (
     <Page>
-      <Stack.Screen options={{ title: person ? `Edit ${person.name}` : 'Add person' }} />
+      <Stack.Screen
+        options={{
+          title: person ? `Edit ${person.name}` : 'Add person',
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              onPress={save}
+              style={({ pressed }) => [styles.save, { opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Text style={styles.saveText}>Save</Text>
+            </Pressable>
+          ),
+        }}
+      />
+      <View style={styles.avatar}>
+        <Avatar name={name || '?'} color={color} size={104} />
+      </View>
       <Section title="Who">
-        <Field label="Name" value={name} onChangeText={edit(setName)} maxLength={MAX_NAME_LENGTH} autoCapitalize="words" />
+        <Field label="Name" value={name} onChangeText={editName} error={nameError} maxLength={MAX_NAME_LENGTH} autoCapitalize="words" />
         <View accessibilityRole="radiogroup" accessibilityLabel="Colour" style={styles.colors}>
           {personColorNames.map((option) => (
             <Pressable
@@ -118,11 +142,12 @@ function PersonForm({ person }: { person: Person | undefined }) {
               accessibilityState={{ checked: option === color }}
               aria-checked={option === color}
               onPress={() => setColor(option)}
-              style={[
-                styles.color,
-                { backgroundColor: personColors[option], borderColor: option === color ? theme.text : 'transparent' },
-              ]}
-            />
+              style={[styles.color, { borderColor: option === color ? theme.text : 'transparent' }]}
+            >
+              <View style={[styles.swatch, { backgroundColor: personColors[option] }]}>
+                {option === color ? <Icon name="check" color={ink} /> : null}
+              </View>
+            </Pressable>
           ))}
         </View>
       </Section>
@@ -142,6 +167,7 @@ function PersonForm({ person }: { person: Person | undefined }) {
                   onPress={() => {
                     // A phone number carries over between SMS and WhatsApp, but not to email.
                     if ((channel === 'email') !== (option.channel === 'email')) setAddress('');
+                    setAddressError(null);
                     setChannel(option.channel);
                   }}
                 />
@@ -152,7 +178,8 @@ function PersonForm({ person }: { person: Person | undefined }) {
                 key="email"
                 label="Email address"
                 value={address}
-                onChangeText={edit(setAddress)}
+                onChangeText={editAddress}
+                error={addressError}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -164,7 +191,8 @@ function PersonForm({ person }: { person: Person | undefined }) {
                 label="Phone number"
                 hint="Start with + and the country code."
                 value={address}
-                onChangeText={edit(setAddress)}
+                onChangeText={editAddress}
+                error={addressError}
                 keyboardType="phone-pad"
                 autoComplete="off"
               />
@@ -175,7 +203,7 @@ function PersonForm({ person }: { person: Person | undefined }) {
             {person ? null : (
               <>
                 <Txt variant="muted">If they use taTap too, the second tap can send straight away.</Txt>
-                <Button label="Add a taTap friend instead" onPress={() => router.replace('/friends')} />
+                <Button label="Add a taTap friend instead" onPress={() => router.dismissTo('/friends')} />
               </>
             )}
           </>
@@ -201,14 +229,17 @@ function PersonForm({ person }: { person: Person | undefined }) {
         <Txt variant="muted">Packs appear in the order you choose them.</Txt>
       </Section>
 
-      <Problem>{problem}</Problem>
-      <Button kind="primary" label="Save" onPress={save} />
       {person ? <Button kind="danger" label="Remove person" onPress={() => remove(person)} /> : null}
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  colors: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  color: { flexBasis: '20%', flexGrow: 1, height: 44, borderRadius: 12, borderWidth: 3 },
+  // Two even rows of four.
+  colors: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: 216 },
+  color: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, padding: 4 },
+  swatch: { flex: 1, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  avatar: { alignItems: 'center' },
+  save: { minHeight: 48, minWidth: 64, paddingHorizontal: 16, justifyContent: 'center', alignItems: 'center' },
+  saveText: { fontFamily: font.medium, fontSize: 17, color: brand.onShell },
 });

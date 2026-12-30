@@ -1,13 +1,14 @@
 import { randomUUID } from 'expo-crypto';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { moveMessage, removeMessage, removePack, saveMessage, savePack } from '@/core/data';
 import { mergeMessage } from '@/core/merge';
 import { MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH, messageLine, type Message, type Pack } from '@/core/model';
 import { updateData, useData } from '@/state/data';
 import { confirm } from '@/ui/confirm';
-import { Button, Card, Field, Page, Section, Txt, Wrap } from '@/ui/kit';
+import { Button, Field, IconButton, Page, Row, Rows, Section, Txt, Wrap } from '@/ui/kit';
 
 export default function PackScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -49,53 +50,51 @@ function PackEditor({ pack }: { pack: Pack }) {
       <Stack.Screen options={{ title: pack.name }} />
       <Section title="Messages">
         {pack.messages.length === 0 ? <Txt>No messages yet. Add the first one below.</Txt> : null}
-        {pack.messages.map((message, index) => (
-          <Card key={message.id}>
-            {editing?.id === message.id ? (
-              <MessageForm
-                message={editing}
-                action="Save"
-                onSave={(saved) => {
-                  change((current) => {
-                    const stored = current.messages.find(({ id }) => id === saved.id);
-                    return saveMessage(current, stored ? mergeMessage(editing, saved, stored) : saved);
-                  });
-                  setEditing(null);
-                }}
-                onCancel={() => setEditing(null)}
-              />
+        <Rows>
+          {pack.messages.map((message, index) =>
+            editing?.id === message.id ? (
+              <Row key={message.id} style={styles.form}>
+                <MessageForm
+                  message={editing}
+                  action="Save"
+                  onSave={(saved) => {
+                    change((current) => {
+                      const stored = current.messages.find(({ id }) => id === saved.id);
+                      return saveMessage(current, stored ? mergeMessage(editing, saved, stored) : saved);
+                    });
+                    setEditing(null);
+                  }}
+                  onCancel={() => setEditing(null)}
+                  onDelete={() =>
+                    confirm('Delete this message?', message.text, 'Delete', () => {
+                      change((current) => removeMessage(current, message.id));
+                      setEditing(null);
+                    })
+                  }
+                />
+              </Row>
             ) : (
-              <>
-                <Txt>{messageLine(message)}</Txt>
-                <Wrap>
-                  <Button label="Edit" accessibilityLabel={`Edit ${message.text}`} onPress={() => setEditing(message)} />
-                  <Button
-                    label="Up"
-                    accessibilityLabel={`Move ${message.text} up`}
+              <Row key={message.id} style={styles.message}>
+                <Txt style={styles.words}>{messageLine(message)}</Txt>
+                <View style={styles.tools}>
+                  <IconButton
+                    icon="up"
+                    label={`Move ${message.text} up`}
                     disabled={index === 0}
                     onPress={() => change((current) => moveMessage(current, message.id, -1))}
                   />
-                  <Button
-                    label="Down"
-                    accessibilityLabel={`Move ${message.text} down`}
+                  <IconButton
+                    icon="down"
+                    label={`Move ${message.text} down`}
                     disabled={index === pack.messages.length - 1}
                     onPress={() => change((current) => moveMessage(current, message.id, 1))}
                   />
-                  <Button
-                    kind="danger"
-                    label="Delete"
-                    accessibilityLabel={`Delete ${message.text}`}
-                    onPress={() =>
-                      confirm('Delete this message?', message.text, 'Delete', () =>
-                        change((current) => removeMessage(current, message.id)),
-                      )
-                    }
-                  />
-                </Wrap>
-              </>
-            )}
-          </Card>
-        ))}
+                  <IconButton icon="edit" label={`Edit ${message.text}`} onPress={() => setEditing(message)} />
+                </View>
+              </Row>
+            ),
+          )}
+        </Rows>
       </Section>
 
       <Section title="Add a message">
@@ -128,9 +127,10 @@ interface MessageFormProps {
   action: string;
   onSave: (message: Message) => void;
   onCancel?: () => void;
+  onDelete?: () => void;
 }
 
-function MessageForm({ message, action, onSave, onCancel }: MessageFormProps) {
+function MessageForm({ message, action, onSave, onCancel, onDelete }: MessageFormProps) {
   const [text, setText] = useState(message?.text ?? '');
   const [emoji, setEmoji] = useState(message?.emoji ?? '');
 
@@ -146,7 +146,15 @@ function MessageForm({ message, action, onSave, onCancel }: MessageFormProps) {
           onPress={() => onSave({ id: message?.id ?? randomUUID(), text: text.trim(), emoji: emoji.trim() || null })}
         />
         {onCancel ? <Button label="Cancel" onPress={onCancel} /> : null}
+        {onDelete ? <Button kind="danger" label="Delete" onPress={onDelete} /> : null}
       </Wrap>
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  message: { gap: 4 },
+  words: { flex: 1 },
+  tools: { flexDirection: 'row', marginRight: -12 },
+  form: { flexDirection: 'column', alignItems: 'stretch', paddingVertical: 16 },
+});
