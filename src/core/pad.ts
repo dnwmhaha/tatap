@@ -20,6 +20,7 @@ export interface Attempt {
 
 export interface Notice {
   personId: string;
+  messageId: string;
   status: 'sent' | 'handed-off';
 }
 
@@ -87,7 +88,7 @@ export function padReducer(pad: Pad, event: PadEvent): Pad {
       if (result.status !== 'failed') {
         return {
           step: 'who',
-          notice: { personId: attempt.personId, status: result.status },
+          notice: { personId: attempt.personId, messageId: pad.messageId, status: result.status },
           unconfirmed: others,
         };
       }

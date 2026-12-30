@@ -20,7 +20,7 @@
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#141A22",
+        "backgroundColor": "#252F3D",
         "foregroundImage": "./assets/icon-foreground.png",
         "monochromeImage": "./assets/icon-monochrome.png"
       }
@@ -28,8 +28,8 @@
     "web": { "output": "single", "favicon": "./assets/favicon.png" },
     "plugins": [
       "expo-router",
-      ["expo-splash-screen", { "backgroundColor": "#141A22", "image": "./assets/icon-foreground.png", "imageWidth": 200 }],
-      ["expo-notifications", { "icon": "./assets/icon-monochrome.png", "color": "#FFC23C" }]
+      ["expo-splash-screen", { "backgroundColor": "#252F3D", "image": "./assets/icon-foreground.png", "imageWidth": 200 }],
+      ["expo-notifications", { "icon": "./assets/icon-monochrome.png", "color": "#FF5252" }]
     ],
     "experiments": { "typedRoutes": true, "reactCompiler": true }
   }
