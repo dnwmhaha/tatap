@@ -1,19 +1,69 @@
 # taTap
 
-Tap who. Tap what. Sent.
+**Tap who. Tap what. Sent.**
 
-taTap is an open-source app for sending the messages you send all the time. The first tap picks a person, the second
-picks a message, and the second tap is the one that sends. That is why the second T is a capital.
+taTap is an open-source app for the messages you send all the time. The first tap picks a person, the second picks a
+message, and the second tap is the one that sends. That is why the second T is a capital.
 
-- **Starter packs** for everyday, family, work and care messages. Edit them, reorder them, or make your own.
-- **No account needed** for SMS, WhatsApp and email. taTap opens that app with your message filled in, and you press
-  send there.
-- **Truly two taps** between taTap users, with an optional account.
-- **Runs on** iOS, Android, Windows, macOS, Linux and the web.
-- **Stays in sync.** Sign in, and your people and packs are the same on your phone and your computer.
+<p>
+  <img src="docs/images/who.png" width="260" alt="The first screen: a coloured tile for each person, and one to add a person">
+  <img src="docs/images/what.png" width="260" alt="After tapping a person: large message buttons on that person's colour">
+  <img src="docs/images/packs.png" width="260" alt="Message packs: Everyday, Family and Work, each of which can be edited">
+</p>
+
+## What it does
+
+| | |
+| --- | --- |
+| **Ready messages** | Starter packs for everyday, family, work and care. Edit them, reorder them, or make your own. |
+| **No account needed** | For SMS, WhatsApp and email, taTap opens that app with your message filled in, and you press send there. |
+| **Truly two taps** | Between taTap users, with an optional account. New taps show up in an inbox. |
+| **Phone and computer** | Android, iOS, Windows, macOS, Linux and the web. |
+| **In sync** | Sign in, and your people and packs are the same on every device. |
+| **Accidental taps** | Messages ignore taps for a moment after they appear or move, so a double-tap sends nothing. |
 
 People come first. The aim is for the second tap to reach anything: lights, voice assistants, cars, a local AI.
 See [adding a new kind of target](docs/ARCHITECTURE.md#adding-a-new-kind-of-target).
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    subgraph devices [Your devices]
+        phone["Phone app<br/>(Expo, React Native)"]
+        computer["Computer app<br/>(Rust shell, same screens)"]
+    end
+    subgraph supabase [Supabase]
+        fn["Edge Function<br/>send-tap"]
+        db[("Postgres<br/>row-level security")]
+        rt["Realtime"]
+    end
+    other["SMS, WhatsApp,<br/>email apps"]
+    push["Expo Push"]
+
+    phone -- no account needed --> other
+    computer -- no account needed --> other
+    phone <-- sync --> db
+    computer <-- sync --> db
+    phone -- tap --> fn
+    computer -- tap --> fn
+    fn --> db
+    fn --> push
+    db --> rt
+    rt -- live updates --> devices
+```
+
+Your people and messages stay on your device unless you sign in. Signing in stores a copy, including their names,
+numbers and email addresses, so your devices can sync. It is protected by access rules, but not end-to-end encrypted.
+
+## Try a test build
+
+Every push builds apps for Android, Windows, macOS (Apple silicon) and Linux. Open the
+[latest run](https://github.com/dnwmhaha/tatap/actions/workflows/check.yml), and download the one for your device under
+**Artifacts**. You need to be signed in to GitHub, and downloads expire after 14 days.
+
+These are unsigned test builds, so your device will warn you before installing. They connect to the project's own
+server, where sign-in is not open to the public yet. SMS, WhatsApp and email work without it.
 
 ## Run it
 
@@ -40,7 +90,7 @@ npm run desktop:build   # make an installer for the computer you are on
 `Alt+Shift+T` shows or hides taTap from anywhere. This does not work on Linux with Wayland. Closing the window keeps
 taTap in the tray so that taps can still reach you. Quit from the tray menu.
 
-Installers are not signed yet, so Windows and macOS warn before opening one.
+Installers are not signed with a publisher certificate yet, so Windows and macOS warn before opening one.
 
 ## Set up accounts and sync
 
@@ -54,7 +104,7 @@ In-app taps and syncing between devices need a [Supabase](https://supabase.com) 
    npx supabase functions deploy send-tap
    ```
 
-2. In the dashboard, under Authentication, put `{{ .Token }}` in both the **Magic Link** and **Confirm signup** email
+2. In the dashboard, under Authentication, put `{{ .Token }}` in both the **Magic link or OTP** and **Confirm sign up** email
    templates. taTap signs people in with a typed code.
    [`supabase/templates/code.html`](supabase/templates/code.html) is ready to paste. Before anyone outside your Supabase
    organization can sign in, also set up your own SMTP server: the built-in one emails only its members, and only a few
@@ -81,7 +131,7 @@ npm run check                                   # types, lint and tests
 cargo test --manifest-path desktop/Cargo.toml   # the desktop shell
 ```
 
-The database tests run the real migration in an in-process Postgres, so you do not need Docker or a Supabase project.
+The database tests run the real migrations in an in-process Postgres, so you do not need Docker or a Supabase project.
 Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). By contributing you agree to license your work under Apache 2.0.
 
 ## License
