@@ -5,10 +5,12 @@
 taTap is an open-source app for the messages you send all the time. The first tap picks a person, the second picks a
 message, and the second tap is the one that sends. That is why the second T is a capital.
 
+Tap a person and their messages open right under their name, so you never leave the list.
+
 <p>
-  <img src="docs/images/who.png" width="260" alt="The first screen: a coloured tile for each person, and one to add a person">
-  <img src="docs/images/what.png" width="260" alt="After tapping a person: large message buttons on that person's colour">
-  <img src="docs/images/packs.png" width="260" alt="Message packs: Everyday, Family and Work, each of which can be edited">
+  <img src="docs/images/who.png" width="260" alt="The People tab: a list of people, each with a coloured circle, and a row to add a person">
+  <img src="docs/images/what.png" width="260" alt="After tapping Leo: his row fills with his colour and his messages open under it">
+  <img src="docs/images/packs.png" width="260" alt="The Messages tab: your packs, a form to make your own, and starter packs to add">
 </p>
 
 ## What it does
@@ -132,7 +134,8 @@ cargo test --manifest-path desktop/Cargo.toml   # the desktop shell
 ```
 
 The database tests run the real migrations in an in-process Postgres, so you do not need Docker or a Supabase project.
-Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). By contributing you agree to license your work under Apache 2.0.
+Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and
+[DESIGN.md](DESIGN.md) for how it should look. By contributing you agree to license your work under Apache 2.0.
 
 ## License
 
