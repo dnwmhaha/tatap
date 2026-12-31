@@ -1,14 +1,18 @@
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { curatedPacks } from '@/core/curated';
 import { savePack } from '@/core/data';
 import { MAX_NAME_LENGTH, type Pack } from '@/core/model';
 import { updateData, useData } from '@/state/data';
-import { Button, Card, Field, Page, Section, Txt } from '@/ui/kit';
+import { Icon } from '@/ui/icon';
+import { Button, Field, Page, Row, Rows, Section, Txt } from '@/ui/kit';
+import { useTheme } from '@/ui/theme';
 
 export default function PacksScreen() {
+  const theme = useTheme();
   const { packs } = useData();
   const [name, setName] = useState('');
   const available = curatedPacks.filter((curated) => packs.every((pack) => pack.id !== curated.id));
@@ -24,14 +28,24 @@ export default function PacksScreen() {
     <Page>
       <Section title="Your packs">
         {packs.length === 0 ? <Txt>You have no packs. Add a starter pack or make your own.</Txt> : null}
-        {packs.map((pack) => (
-          <PackCard
-            key={pack.id}
-            pack={pack}
-            action="Edit"
-            onPress={() => router.push(`/pack/${pack.id}`)}
-          />
-        ))}
+        {packs.length > 0 ? (
+          <Rows>
+            {packs.map((pack) => (
+              <Pressable
+                key={pack.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Edit ${pack.name}`}
+                onPress={() => router.push(`/pack/${pack.id}`)}
+                style={({ pressed }) => pressed && { backgroundColor: theme.pressed }}
+              >
+                <Row>
+                  <PackWords pack={pack} />
+                  <Icon name="chevron" color={theme.muted} />
+                </Row>
+              </Pressable>
+            ))}
+          </Rows>
+        ) : null}
       </Section>
 
       <Section title="Make your own">
@@ -41,29 +55,34 @@ export default function PacksScreen() {
 
       {available.length > 0 ? (
         <Section title="Starter packs">
-          {available.map((pack) => (
-            <PackCard
-              key={pack.id}
-              pack={pack}
-              action="Add"
-              onPress={() => updateData((data) => savePack(data, pack))}
-            />
-          ))}
+          <Rows>
+            {available.map((pack) => (
+              <Row key={pack.id}>
+                <PackWords pack={pack} />
+                <Button
+                  label="Add"
+                  accessibilityLabel={`Add ${pack.name}`}
+                  onPress={() => updateData((data) => savePack(data, pack))}
+                />
+              </Row>
+            ))}
+          </Rows>
         </Section>
       ) : null}
     </Page>
   );
 }
 
-function PackCard({ pack, action, onPress }: { pack: Pack; action: string; onPress: () => void }) {
+function PackWords({ pack }: { pack: Pack }) {
   const preview = pack.messages.slice(0, 3).map((message) => message.text).join(' · ');
   return (
-    <Card>
+    <View style={styles.words}>
       <Txt variant="label">{pack.name}</Txt>
       <Txt variant="muted" numberOfLines={2}>
         {preview || 'No messages yet'}
       </Txt>
-      <Button label={action} accessibilityLabel={`${action} ${pack.name}`} onPress={onPress} />
-    </Card>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({ words: { flex: 1, gap: 2, paddingVertical: 4 } });
